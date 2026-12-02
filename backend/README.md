@@ -7,7 +7,7 @@ See the [main README](../README.md) for project overview, quick start, architect
 - Entry point: `backend/server.js` (Express API)
 - Visit worker: `backend/worker.js` (separate process; required for visit counting)
 - Cache layer: Redis via `backend/src/services/url_cache_service.js`
-- Flush scheduler: `backend/src/jobs/flush_scheduler.js` (10-minute backstop)
+- Flush scheduler: `backend/src/jobs/flush_scheduler.js` (sole trigger, every 10 minutes)
 - Environment: copy `backend/.env.example` to `backend/.env`
 - Tests: `backend/tests/unit/` — run `npm test` from `backend/`
 

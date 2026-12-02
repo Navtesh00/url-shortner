@@ -1,11 +1,5 @@
-import { flushJobsQueue } from "../config/bullMQ.js";
-import { FLUSH_VISIT_COUNTS } from "./job_names.js";
+import { produceFlushJob, FLUSH_INTERVAL_MS, currentWindowStart } from "./flush_job_producer.js";
 import { logger } from "../utils/logger.js";
-
-const WINDOW_SECONDS = 60;
-const SCHEDULER_INTERVAL_MS = 10 * 60 * 1000;
-
-const windowStart = () => Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS;
 
 let timer = null;
 
@@ -14,17 +8,14 @@ export const startFlushScheduler = () => {
 
     const tick = async () => {
         try {
-            const ws = windowStart();
-            await flushJobsQueue.add(FLUSH_VISIT_COUNTS, { windowStart: ws });
+            await produceFlushJob(currentWindowStart());
         } catch (err) {
             logger.error("Flush scheduler tick failed", err);
         }
     };
 
-    // tick() is intentionally not awaited: it runs on an interval and its internal
-    // try/catch logs errors without rejecting. Awaiting here would block scheduler setup.
     void tick();
-    timer = setInterval(tick, SCHEDULER_INTERVAL_MS);
+    timer = setInterval(tick, FLUSH_INTERVAL_MS);
     timer.unref();
 };
 

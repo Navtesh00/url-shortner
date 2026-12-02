@@ -12,6 +12,14 @@ router.get("/health", (_req, res) => {
 // Rate limiter for URL shortening endpoint
 const shortenLimiter = rateLimit({
     windowMs: 60 * 1000,
+    max: 10,
+    message: { message: "Too many requests, please try again later" },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+const codeLimiter = rateLimit({
+    windowMs: 60 * 1000,
     max: 30,
     message: { message: "Too many requests, please try again later" },
     standardHeaders: true,

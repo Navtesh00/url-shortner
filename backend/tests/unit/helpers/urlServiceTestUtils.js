@@ -27,10 +27,6 @@ export const mockNegativeCacheHit = (getCachedNotFoundUrl) => {
     getCachedNotFoundUrl.mockResolvedValue(true);
 };
 
-export const mockUrlCacheMiss = (getCachedUrl) => {
-    getCachedUrl.mockResolvedValue(null);
-};
-
-export const mockUrlCacheHit = (getCachedUrl, record) => {
-    getCachedUrl.mockResolvedValue(record);
+export const mockLookup = (lookupUrl, { notFound = false, longURL = null } = {}) => {
+    lookupUrl.mockResolvedValue({ notFound, longURL });
 };

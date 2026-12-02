@@ -1,0 +1,12 @@
+name = "url-shortener-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/1 * * * *"]
+
+[vars]
+KEY_PREFIX = "urlShortener:prod"
+
+# Secrets (set via wrangler secret put):
+# MONGO_URI, REDIS_HOST, REDIS_PORT, REDIS_URL

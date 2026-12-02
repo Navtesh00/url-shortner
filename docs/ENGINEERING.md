@@ -28,20 +28,25 @@ Redis accelerates URL resolution. MongoDB remains the persistent store.
 
 | Key pattern | Value | Purpose |
 |-------------|-------|---------|
-| `{KEY_PREFIX}:url:{code}` | Cached URL record | Resolve repeat redirects without a MongoDB read |
-| `{KEY_PREFIX}:notfound:{code}` | Short-lived marker (string + TTL) | Stop repeated lookups for unknown codes |
+| `{KEY_PREFIX}:url:{code}` | Cached long URL (string + TTL) | Resolve repeat redirects without a MongoDB read |
+| `{KEY_PREFIX}:notFound:{code}` | Short-lived marker (string + TTL) | Stop repeated lookups for unknown codes |
+| `{KEY_PREFIX}:buffer:{code}` | Aggregate visit counter | Accumulates visits without MongoDB writes |
+| `{KEY_PREFIX}:dirty` | Set of codes with pending visits | Driven by the flush job |
+| `{KEY_PREFIX}:flush:{code}` | Claimed counter pending a DB write | Short-lived safety copy during flush |
+| `{KEY_PREFIX}:flush:lock:{code}` | Short-lived per-code lock | Prevents overlapping flushes |
 
 Exact key names and TTLs live in `backend/src/services/url_cache_service.js`.
 
 ### Request behavior
 
 1. Redirect checks Redis.
-2. On miss, API queries MongoDB and caches the record.
-3. API emits `302` immediately.
-4. A BullMQ `update-visit-count` job is enqueued.
-5. The worker `$inc`s `totalVisits` and sets `lastVisitedAt`.
+2. On miss, API queries MongoDB and caches the long URL.
+3. API increments the per-code buffer and marks the code dirty in one Redis pipeline.
+4. API emits `302` immediately. No BullMQ job and no MongoDB write happen per request.
+5. Every 10 minutes the worker adds one deduplicated flush job.
+6. An atomic Lua script claims dirty codes under a per-code lock, and a single `bulkWrite` applies the aggregated `$inc` to `totalVisits` plus `lastVisitedAt`.
 
-Because step 5 is async, statistics can be briefly stale. The worker must be running.
+Statistics can lag by up to the 10-minute flush interval. The worker must be running.
 
 ## Validation & error handling
 
@@ -67,4 +72,4 @@ URL syntax validation alone doesn't prevent SSRF. Block `localhost`, private ran
 
 ## Dirty set iteration (write-behind flush)
 
-The dirty set is iterated with `SSCAN` and members are removed only after their `$inc` succeeds; `SPOP` is avoided because it discards the code before the drain has a chance to fail safely. A crash mid-drain therefore leaves the code in `dirty` with the count preserved in `flush:{code}:{jobId}`, and the retry resolves to a no-such-key `SREM` rather than a double count.
+The dirty set is read with `SMEMBERS` inside the Lua claim script, and codes stay in `dirty` until the `bulkWrite` succeeds. New visits arriving between the buffer rename and the DB write go into a fresh buffer; the atomic release script keeps the code dirty in that case so the next flush picks them up. A failed `bulkWrite` leaves the claimed count in `flush:{code}` with a bounded TTL, so a later flush merges it instead of losing it.

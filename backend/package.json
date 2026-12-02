@@ -41,7 +41,11 @@
       "!src/config/bullMQ.js",
       "!src/workers/**/*.js"
     ],
-    "coverageReporters": ["text", "json", "json-summary"],
+    "coverageReporters": [
+      "text",
+      "json",
+      "json-summary"
+    ],
     "coverageThreshold": {
       "global": {
         "branches": 70,
@@ -57,7 +61,7 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "express-rate-limit": "^8.7.4",
+    "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
     "mongoose": "^9.10.1",
@@ -67,6 +71,7 @@
   "devDependencies": {
     "@babel/core": "^8.1.0",
     "@babel/preset-env": "^8.0.7",
+    "autocannon": "^9.0.0",
     "babel-jest": "^30.5.2",
     "jest": "^30.5.2"
   }

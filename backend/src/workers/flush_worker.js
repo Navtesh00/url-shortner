@@ -1,49 +1,95 @@
 import URL from "../models/url_models.js";
 import client from "../config/redis.js";
-import { bufferKey, dirtyKey, flushKey } from "../services/url_cache_service.js";
+import { KEY_PREFIX, dirtyKey, flushKey } from "../services/url_cache_service.js";
 
-const WINDOW_SECONDS = 60;
+const LOCK_TTL_MS = 60_000;
+const FLUSH_KEY_TTL_MS = 30 * 60_000;
 
-const windowStart = () => Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS;
+const CLAIM_SCRIPT = `
+local dirtyKey = KEYS[1]
+local jobId = ARGV[1]
+local prefix = ARGV[2]
+local lockTtl = tonumber(ARGV[3])
+local flushTtl = tonumber(ARGV[4])
+local codes = redis.call('SMEMBERS', dirtyKey)
+local claimed = {}
+for _, code in ipairs(codes) do
+    local lockKey = prefix .. ':flush:lock:' .. code
+    if redis.call('SET', lockKey, jobId, 'NX', 'PX', lockTtl) then
+        local bufferKey = prefix .. ':buffer:' .. code
+        local flushDest = prefix .. ':flush:' .. code
+        if redis.call('EXISTS', flushDest) == 1 then
+            local pending = redis.call('GET', bufferKey)
+            if pending then
+                redis.call('INCRBY', flushDest, pending)
+                redis.call('DEL', bufferKey)
+            end
+            redis.call('EXPIRE', flushDest, flushTtl)
+            table.insert(claimed, code)
+        elseif redis.call('EXISTS', bufferKey) == 1 then
+            redis.call('RENAME', bufferKey, flushDest)
+            redis.call('EXPIRE', flushDest, flushTtl)
+            table.insert(claimed, code)
+        else
+            redis.call('SREM', dirtyKey, code)
+            redis.call('DEL', lockKey)
+        end
+    end
+end
+return claimed
+`;
+
+const RELEASE_SCRIPT = `
+local dirtyKey = KEYS[1]
+local prefix = ARGV[1]
+for i = 2, #ARGV do
+    local code = ARGV[i]
+    redis.call('DEL', prefix .. ':flush:' .. code)
+    redis.call('DEL', prefix .. ':flush:lock:' .. code)
+    if redis.call('EXISTS', prefix .. ':buffer:' .. code) == 0 then
+        redis.call('SREM', dirtyKey, code)
+    end
+end
+return #ARGV - 1
+`;
 
 export const processFlushJob = async (job) => {
-    const { windowStart: ws } = job.data;
+    const jobId = String(job.id ?? job.data?.windowStart ?? "manual");
 
-    let cursor = "0";
-    do {
-        const [nextCursor, members] = await client.sscan(dirtyKey, cursor, "COUNT", 100);
-        cursor = nextCursor;
+    const claimed = await client.eval(
+        CLAIM_SCRIPT,
+        1,
+        dirtyKey,
+        jobId,
+        KEY_PREFIX,
+        LOCK_TTL_MS,
+        FLUSH_KEY_TTL_MS,
+    );
 
-        for (const code of members) {
-            const buffer = bufferKey(code);
-            const flush = flushKey(code, ws);
+    if (!claimed || claimed.length === 0) {
+        return { flushed: 0, codes: 0 };
+    }
 
-            let claimed = false;
-            try {
-                await client.rename(buffer, flush);
-                claimed = true;
-            } catch (err) {
-                if (err.message && err.message.includes("no such key")) {
-                    await client.srem(dirtyKey, code);
-                    continue;
-                }
-                throw err;
-            }
+    const values = await client.mget(...claimed.map((code) => flushKey(code)));
+    const ops = [];
 
-            const countRaw = await client.get(flush);
-            const count = Number.parseInt(countRaw, 10) || 0;
-
-            if (count > 0) {
-                await URL.findOneAndUpdate(
-                    { shortURL: code },
-                    { $inc: { totalVisits: count }, $set: { lastVisitedAt: new Date() } },
-                );
-            }
-
-            await client.del(flush);
-            await client.srem(dirtyKey, code);
+    claimed.forEach((code, index) => {
+        const count = Number.parseInt(values[index], 10) || 0;
+        if (count > 0) {
+            ops.push({
+                updateOne: {
+                    filter: { shortURL: code },
+                    update: { $inc: { totalVisits: count }, $set: { lastVisitedAt: new Date() } },
+                },
+            });
         }
-    } while (cursor !== "0");
+    });
 
-    return { windowStart: ws };
-}
+    if (ops.length > 0) {
+        await URL.bulkWrite(ops);
+    }
+
+    await client.eval(RELEASE_SCRIPT, 1, dirtyKey, KEY_PREFIX, ...claimed);
+
+    return { flushed: ops.length, codes: claimed.length };
+};

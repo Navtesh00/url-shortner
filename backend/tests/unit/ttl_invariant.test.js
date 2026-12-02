@@ -37,14 +37,14 @@ describe("TTL invariant audit", () => {
         expect(ttl).toBe(-1);
     });
 
-    it("asserts flush:* keys have TTL -1 (no TTL)", async () => {
-        client.keys.mockResolvedValue(["urlShortener:dev:flush:abc:1000"]);
-        client.ttl.mockResolvedValue(-1);
+    it("asserts flush:* keys have a bounded TTL", async () => {
+        client.keys.mockResolvedValue(["urlShortener:dev:flush:abc"]);
+        client.ttl.mockResolvedValue(1800);
 
         const flushKeys = await client.keys("urlShortener:dev:flush:*");
         for (const key of flushKeys) {
             const ttl = await client.ttl(key);
-            expect(ttl).toBe(-1);
+            expect(ttl).toBeGreaterThan(0);
         }
     });
 });

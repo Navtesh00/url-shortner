@@ -3,16 +3,12 @@ jest.mock("../../src/services/url_service.js", () => ({
     resolveLongUrl: jest.fn(),
     getUrlStats: jest.fn(),
 }));
-jest.mock("../../src/jobs/flush_job_producer.js", () => ({
-    produceFlushJob: jest.fn().mockResolvedValue(undefined),
-}));
 jest.mock("../../src/utils/validators.js", () => ({
     isValidUrl: jest.fn(() => true),
 }));
 
 import { shortenUrl, redirectToLongUrl, fetchUrlStats } from "../../src/controllers/url_controllers.js";
 import { createShortUrl, resolveLongUrl, getUrlStats } from "../../src/services/url_service.js";
-import { produceFlushJob } from "../../src/jobs/flush_job_producer.js";
 import { isValidUrl } from "../../src/utils/validators.js";
 import { AppError } from "../../src/utils/errors.js";
 
@@ -79,7 +75,7 @@ describe("url_controllers", () => {
     });
 
     describe("redirectToLongUrl", () => {
-        it("produces a flush job and returns 302 redirect", async () => {
+        it("returns 200 redirect without enqueuing a flush job", async () => {
             resolveLongUrl.mockResolvedValue("https://example.com");
             const req = { params: { code: "AAAAAA" } };
             const res = mockRes();
@@ -87,18 +83,7 @@ describe("url_controllers", () => {
             await redirectToLongUrl(req, res);
 
             expect(resolveLongUrl).toHaveBeenCalledWith("AAAAAA");
-            expect(produceFlushJob).toHaveBeenCalledWith("AAAAAA");
-            expect(res.redirect).toHaveBeenCalledWith(302, "https://example.com");
-        });
-
-        it("swallows flush job enqueue errors (fire-and-forget)", async () => {
-            resolveLongUrl.mockResolvedValue("https://example.com");
-            produceFlushJob.mockRejectedValue(new Error("redis down"));
-            const req = { params: { code: "AAAAAA" } };
-            const res = mockRes();
-
-            await redirectToLongUrl(req, res);
-            expect(res.redirect).toHaveBeenCalledWith(302, "https://example.com");
+            expect(res.redirect).toHaveBeenCalledWith(200, "https://example.com");
         });
 
         it("throws 400 for an invalid code", async () => {
@@ -111,7 +96,7 @@ describe("url_controllers", () => {
                 message: "Please provide a valid code",
                 statusCode: 400,
             });
-            expect(produceFlushJob).not.toHaveBeenCalled();
+            expect(res.redirect).not.toHaveBeenCalled();
         });
 
         it("throws 404 when URL is not found", async () => {

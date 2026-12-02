@@ -1,20 +1,21 @@
 import client from "../config/redis.js";
+import { logger } from "../utils/logger.js";
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24;
 const CACHE_NOT_FOUND_TTL_SECONDS = 60 * 30;
 
-const key_prefix = (process.env.KEY_PREFIX || "urlShortener:dev")
+export const KEY_PREFIX = (process.env.KEY_PREFIX || "urlShortener:dev")
     .trim()
     .replace(/^["']/, "")
     .replace(/["']$/, "")
     .replace(/;+$/, "")
     .trim() || "urlShortener:dev";
 
-export const cacheKey = (code) => `${key_prefix}:url:${code}`;
-export const cacheNotFoundKey = (code) => `${key_prefix}:notFound:${code}`;
-export const bufferKey = (code) => `${key_prefix}:buffer:${code}`;
-export const dirtyKey = `${key_prefix}:dirty`;
-export const flushKey = (code, windowStart) => `${key_prefix}:flush:${code}:${windowStart}`;
+export const cacheKey = (code) => `${KEY_PREFIX}:url:${code}`;
+export const cacheNotFoundKey = (code) => `${KEY_PREFIX}:notFound:${code}`;
+export const bufferKey = (code) => `${KEY_PREFIX}:buffer:${code}`;
+export const dirtyKey = `${KEY_PREFIX}:dirty`;
+export const flushKey = (code) => `${KEY_PREFIX}:flush:${code}`;
 
 /** Returns the bare long URL string (or null), never JSON. */
 export const getCachedUrl = async (code) => {
@@ -30,14 +31,13 @@ export const setCache = async (code, longURL) => {
     await client.set(key, longURL, "EX", CACHE_TTL_SECONDS);
 }
 
-/** Increments the per-code visit buffer. Never sets a TTL. */
-export const bufferIncr = async (code) => {
-    return await client.incr(bufferKey(code));
-}
 
-/** Marks a code as dirty (pending flush). No TTL. */
-export const markDirty = async (code) => {
-    await client.sadd(dirtyKey, code);
+/** Increments the buffer and marks the code dirty in one Redis round trip. */
+export const bufferVisit = async (code) => {
+    return client.pipeline()
+        .incr(bufferKey(code))
+        .sadd(dirtyKey, code)
+        .exec();
 }
 
 /** Negative cache: returns true when the not-found marker exists. */
@@ -50,4 +50,25 @@ export const getCachedNotFoundUrl = async (code) => {
 export const setCacheNotFoundUrl = async (code) => {
     const key = cacheNotFoundKey(code);
     await client.set(key, "1", "EX", CACHE_NOT_FOUND_TTL_SECONDS);
+}
+
+/** Reads the not-found marker and the cached URL in one Redis round trip. */
+export const lookupUrl = async (code) => {
+    const replies = await client.multi()
+        .exists(cacheNotFoundKey(code))
+        .get(cacheKey(code))
+        .exec();
+
+    const [notFoundError, notFoundValue] = replies[0];
+    if (notFoundError) throw notFoundError;
+
+    const [urlError, urlValue] = replies[1];
+    if (urlError) {
+        logger.error("Failed to get cached URL", urlError);
+    }
+
+    return {
+        notFound: Boolean(notFoundValue),
+        longURL: urlError ? null : (urlValue || null),
+    };
 }

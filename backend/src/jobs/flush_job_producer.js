@@ -1,11 +1,10 @@
 import { flushJobsQueue } from "../config/bullMQ.js";
 import { FLUSH_VISIT_COUNTS } from "./job_names.js";
 
-const WINDOW_SECONDS = 60;
+export const FLUSH_INTERVAL_MS = 10 * 60 * 1000;
 
-const windowStart = () => Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS;
+export const currentWindowStart = () => Math.floor(Date.now() / FLUSH_INTERVAL_MS) * FLUSH_INTERVAL_MS;
 
-export const produceFlushJob = async (code) => {
-    const ws = windowStart();
-    return flushJobsQueue.add(FLUSH_VISIT_COUNTS, { windowStart: ws });
+export const produceFlushJob = async (windowStart = currentWindowStart()) => {
+    return flushJobsQueue.add(FLUSH_VISIT_COUNTS, { windowStart }, { jobId: `flush-${windowStart}` });
 }

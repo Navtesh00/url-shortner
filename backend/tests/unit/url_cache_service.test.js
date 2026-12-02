@@ -8,16 +8,21 @@ jest.mock("../../src/config/redis.js", () => ({
     rename: jest.fn(),
     del: jest.fn(),
     sscan: jest.fn(),
+    pipeline: jest.fn(),
+    multi: jest.fn(),
+}));
+jest.mock("../../src/utils/logger.js", () => ({
+    logger: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
 }));
 
 import client from "../../src/config/redis.js";
 import {
     getCachedUrl,
     setCache,
-    bufferIncr,
-    markDirty,
+    bufferVisit,
     getCachedNotFoundUrl,
     setCacheNotFoundUrl,
+    lookupUrl,
     bufferKey,
     dirtyKey,
     flushKey,
@@ -54,20 +59,63 @@ describe("url_cache_service", () => {
         });
     });
 
-    describe("bufferIncr", () => {
-        it("increments per-code buffer without TTL", async () => {
-            client.incr.mockResolvedValue(3);
-            const result = await bufferIncr("abc");
-            expect(result).toBe(3);
-            expect(client.incr).toHaveBeenCalledWith(expect.stringContaining(":buffer:abc"));
+    describe("bufferVisit", () => {
+        it("increments the buffer and marks the code dirty in one pipeline", async () => {
+            const exec = jest.fn().mockResolvedValue([]);
+            const incr = jest.fn().mockReturnThis();
+            const sadd = jest.fn().mockReturnThis();
+            client.pipeline.mockReturnValue({ incr, sadd, exec });
+
+            await bufferVisit("abc");
+
+            expect(client.pipeline).toHaveBeenCalledTimes(1);
+            expect(incr).toHaveBeenCalledWith(expect.stringContaining(":buffer:abc"));
+            expect(sadd).toHaveBeenCalledWith(expect.stringContaining(":dirty"), "abc");
+            expect(exec).toHaveBeenCalledTimes(1);
         });
     });
 
-    describe("markDirty", () => {
-        it("adds code to dirty set without TTL", async () => {
-            client.sadd.mockResolvedValue(1);
-            await markDirty("abc");
-            expect(client.sadd).toHaveBeenCalledWith(expect.stringContaining(":dirty"), "abc");
+    describe("lookupUrl", () => {
+        const mockMulti = (replies) => {
+            const exists = jest.fn().mockReturnThis();
+            const get = jest.fn().mockReturnThis();
+            const exec = jest.fn().mockResolvedValue(replies);
+            client.multi.mockReturnValue({ exists, get, exec });
+            return { exists, get, exec };
+        };
+
+        it("reads both keys in one multi/exec", async () => {
+            const { exists, get, exec } = mockMulti([[null, 0], [null, "https://example.com"]]);
+
+            expect(await lookupUrl("abc")).toEqual({ notFound: false, longURL: "https://example.com" });
+            expect(exists).toHaveBeenCalledWith(expect.stringContaining(":notFound:abc"));
+            expect(get).toHaveBeenCalledWith(expect.stringContaining(":url:abc"));
+            expect(exec).toHaveBeenCalledTimes(1);
+        });
+
+        it("returns notFound even when a URL is also cached", async () => {
+            mockMulti([[null, 1], [null, "https://example.com"]]);
+
+            expect(await lookupUrl("abc")).toEqual({ notFound: true, longURL: "https://example.com" });
+        });
+
+        it("returns null longURL on a cache miss", async () => {
+            mockMulti([[null, 0], [null, null]]);
+
+            expect(await lookupUrl("abc")).toEqual({ notFound: false, longURL: null });
+        });
+
+        it("throws when the exists command errors", async () => {
+            const err = new Error("redis down");
+            mockMulti([[err, null], [null, null]]);
+
+            await expect(lookupUrl("abc")).rejects.toBe(err);
+        });
+
+        it("treats a GET command error as a cache miss", async () => {
+            mockMulti([[null, 0], [new Error("get failed"), null]]);
+
+            expect(await lookupUrl("abc")).toEqual({ notFound: false, longURL: null });
         });
     });
 
@@ -82,7 +130,7 @@ describe("url_cache_service", () => {
             expect(dirtyKey).toContain(":dirty");
         });
         it("builds flush key", () => {
-            expect(flushKey("abc", 1000)).toContain(":flush:abc:1000");
+            expect(flushKey("abc")).toContain(":flush:abc");
         });
     });
 

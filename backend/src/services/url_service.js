@@ -4,12 +4,11 @@ import { isValidCode } from "../utils/validators.js";
 import { AppError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import {
-    getCachedUrl,
+    lookupUrl,
     setCache,
     getCachedNotFoundUrl,
     setCacheNotFoundUrl,
-    bufferIncr,
-    markDirty,
+    bufferVisit,
 } from "./url_cache_service.js";
 
 const MAX_RETRIES = 5;
@@ -59,20 +58,14 @@ export const resolveLongUrl = async (code) => {
         throw new AppError("Please provide a valid code", 400);
     }
 
-    if (await getCachedNotFoundUrl(code)) {
+    const { notFound, longURL } = await lookupUrl(code);
+
+    if (notFound) {
         throw new AppError("Not found URL", 404);
     }
 
-    let longURL;
-    try {
-        longURL = await getCachedUrl(code);
-    } catch (err) {
-        logger.error("Failed to get cached URL", err);
-    }
-
     if (longURL) {
-        await bufferIncr(code);
-        await markDirty(code);
+        await bufferVisit(code);
         return longURL;
     }
 
@@ -89,8 +82,7 @@ export const resolveLongUrl = async (code) => {
         logger.error("Failed to set cached URL", err);
     }
 
-    await bufferIncr(code);
-    await markDirty(code);
+    await bufferVisit(code);
 
     return url.longURL;
 }

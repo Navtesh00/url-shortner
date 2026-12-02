@@ -9,12 +9,13 @@ jest.mock("../../src/services/generate_code.js", () => ({
     generateShortCodeBatch: jest.fn(() => ["AAAAAA", "BBBBBB", "CCCCCC", "DDDDDD", "EEEEEE", "FFFFFF", "GGGGGG", "HHHHHH", "IIIIII", "JJJJJJ"]),
 }));
 jest.mock("../../src/services/url_cache_service.js", () => ({
-    getCachedUrl: jest.fn(),
+    lookupUrl: jest.fn(),
     getCachedNotFoundUrl: jest.fn(),
     setCache: jest.fn(),
     setCacheNotFoundUrl: jest.fn(),
     bufferIncr: jest.fn(),
     markDirty: jest.fn(),
+    bufferVisit: jest.fn(),
 }));
 jest.mock("../../src/utils/validators.js", () => ({
     isValidCode: jest.fn((code) => typeof code === "string" && /^[a-zA-Z0-9]{6}$/.test(code)),
@@ -31,12 +32,11 @@ jest.mock("../../src/utils/errors.js", () => ({
 
 import Url from "../../src/models/url_models.js";
 import {
-    getCachedUrl,
+    lookupUrl,
     getCachedNotFoundUrl,
     setCache,
     setCacheNotFoundUrl,
-    bufferIncr,
-    markDirty,
+    bufferVisit,
 } from "../../src/services/url_cache_service.js";
 import { isValidCode } from "../../src/utils/validators.js";
 import { AppError } from "../../src/utils/errors.js";
@@ -48,8 +48,7 @@ import {
     mockCodeValid,
     mockNotInNegativeCache,
     mockNegativeCacheHit,
-    mockUrlCacheMiss,
-    mockUrlCacheHit,
+    mockLookup,
 } from "./helpers/urlServiceTestUtils.js";
 
 describe("createShortUrl", () => {
@@ -99,7 +98,7 @@ describe("createShortUrl", () => {
 });
 
 describe("resolveLongUrl", () => {
-    beforeEach(() => jest.clearAllMocks());
+    beforeEach(() => jest.resetAllMocks());
 
     it("rejects an invalid code", async () => {
         mockCodeValid(isValidCode, false);
@@ -109,23 +108,29 @@ describe("resolveLongUrl", () => {
         });
     });
 
-    it("returns cached long URL on hit and buffers increment", async () => {
+    it("looks up the URL once, returns it on hit, and buffers the visit", async () => {
         mockCodeValid(isValidCode);
-        mockNotInNegativeCache(getCachedNotFoundUrl);
-        mockUrlCacheHit(getCachedUrl, "https://cached.com");
+        mockLookup(lookupUrl, { longURL: "https://cached.com" });
 
         const result = await resolveLongUrl(VALID_CODE);
 
+        expect(lookupUrl).toHaveBeenCalledWith(VALID_CODE);
         expect(result).toBe("https://cached.com");
         expect(Url.findOne).not.toHaveBeenCalled();
-        expect(bufferIncr).toHaveBeenCalledWith(VALID_CODE);
-        expect(markDirty).toHaveBeenCalledWith(VALID_CODE);
+        expect(bufferVisit).toHaveBeenCalledWith(VALID_CODE);
+    });
+
+    it("propagates buffer errors on a cache hit", async () => {
+        mockCodeValid(isValidCode);
+        mockLookup(lookupUrl, { longURL: "https://cached.com" });
+        bufferVisit.mockRejectedValue(new Error("redis down"));
+
+        await expect(resolveLongUrl(VALID_CODE)).rejects.toThrow("redis down");
     });
 
     it("falls through to Mongo when cache misses", async () => {
         mockCodeValid(isValidCode);
-        mockNotInNegativeCache(getCachedNotFoundUrl);
-        mockUrlCacheMiss(getCachedUrl);
+        mockLookup(lookupUrl);
         const doc = makeUrlDoc();
         Url.findOne.mockResolvedValue(doc);
 
@@ -133,15 +138,13 @@ describe("resolveLongUrl", () => {
 
         expect(Url.findOne).toHaveBeenCalledWith({ shortURL: VALID_CODE });
         expect(setCache).toHaveBeenCalledWith(VALID_CODE, doc.longURL);
-        expect(bufferIncr).toHaveBeenCalledWith(VALID_CODE);
-        expect(markDirty).toHaveBeenCalledWith(VALID_CODE);
+        expect(bufferVisit).toHaveBeenCalledWith(VALID_CODE);
         expect(result).toBe(doc.longURL);
     });
 
     it("calls setCacheNotFoundUrl before throwing when Mongo returns null", async () => {
         mockCodeValid(isValidCode);
-        mockNotInNegativeCache(getCachedNotFoundUrl);
-        mockUrlCacheMiss(getCachedUrl);
+        mockLookup(lookupUrl);
         Url.findOne.mockResolvedValue(null);
 
         await expect(resolveLongUrl(VALID_CODE)).rejects.toMatchObject({
@@ -153,7 +156,7 @@ describe("resolveLongUrl", () => {
 
     it("returns 404 when negative cache already holds the code", async () => {
         mockCodeValid(isValidCode);
-        mockNegativeCacheHit(getCachedNotFoundUrl);
+        mockLookup(lookupUrl, { notFound: true });
 
         await expect(resolveLongUrl(VALID_CODE)).rejects.toMatchObject({
             message: "Not found URL",
@@ -162,38 +165,16 @@ describe("resolveLongUrl", () => {
         expect(Url.findOne).not.toHaveBeenCalled();
     });
 
-    it("propagates Redis errors from getCachedNotFoundUrl", async () => {
+    it("propagates lookup errors", async () => {
         mockCodeValid(isValidCode);
-        getCachedNotFoundUrl.mockRejectedValue(new Error("redis connection failed"));
+        lookupUrl.mockRejectedValue(new Error("redis connection failed"));
 
         await expect(resolveLongUrl(VALID_CODE)).rejects.toThrow("redis connection failed");
     });
 
-    it("does not catch getCachedNotFoundUrl errors — known 500 risk", async () => {
-        mockCodeValid(isValidCode);
-        getCachedNotFoundUrl.mockRejectedValue(new Error("redis down"));
-
-        await expect(resolveLongUrl(VALID_CODE)).rejects.toThrow("redis down");
-    });
-
-    it("falls back to MongoDB when getCachedUrl throws", async () => {
-        mockCodeValid(isValidCode);
-        mockNotInNegativeCache(getCachedNotFoundUrl);
-        getCachedUrl.mockRejectedValue(new Error("redis get failed"));
-
-        const doc = makeUrlDoc();
-        Url.findOne.mockResolvedValue(doc);
-
-        const result = await resolveLongUrl(VALID_CODE);
-
-        expect(Url.findOne).toHaveBeenCalledWith({ shortURL: VALID_CODE });
-        expect(result).toBe(doc.longURL);
-    });
-
     it("returns the Mongo longURL even when setCache throws", async () => {
         mockCodeValid(isValidCode);
-        mockNotInNegativeCache(getCachedNotFoundUrl);
-        mockUrlCacheMiss(getCachedUrl);
+        mockLookup(lookupUrl);
         setCache.mockRejectedValue(new Error("redis set failed"));
 
         const doc = makeUrlDoc();
@@ -202,6 +183,7 @@ describe("resolveLongUrl", () => {
         const result = await resolveLongUrl(VALID_CODE);
 
         expect(result).toBe(doc.longURL);
+        expect(bufferVisit).toHaveBeenCalledWith(VALID_CODE);
     });
 });
 
