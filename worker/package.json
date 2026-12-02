@@ -3,11 +3,18 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "start": "node worker.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "tail": "wrangler tail"
   },
   "dependencies": {
+    "bullmq": "^6.3.11",
+    "dotenv": "^17.4.2",
+    "ioredis": "^6.0.0",
+    "mongoose": "^9.10.1"
+  },
+  "devDependencies": {
     "wrangler": "^3.0.0"
   }
 }

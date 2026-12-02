@@ -1,6 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
-import { shortenUrl, redirectToLongUrl, fetchUrlStats } from "../controllers/url_controllers.js";
+import { shortenUrl, redirectToLongUrl, fetchUrlStats, flushVisits } from "../controllers/url_controllers.js";
 
 const router = Router();
 
@@ -34,5 +34,8 @@ router.get("/api/:code/stats", fetchUrlStats);
 
 // URL redirection
 router.get("/:code", redirectToLongUrl);
+
+// Flush visit counts (called by Cloudflare worker)
+router.post("/api/flush-visits", flushVisits);
 
 export default router;

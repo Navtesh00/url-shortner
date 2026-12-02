@@ -87,6 +87,21 @@ export const resolveLongUrl = async (code) => {
     return url.longURL;
 }
 
+export const flushVisits = async (updates) => {
+    const ops = updates.map(({ code, count }) => ({
+        updateOne: {
+            filter: { shortURL: code },
+            update: { $inc: { totalVisits: count }, $set: { lastVisitedAt: new Date() } },
+        },
+    }));
+
+    if (ops.length === 0) {
+        return { modifiedCount: 0 };
+    }
+
+    return await Url.bulkWrite(ops);
+};
+
 export const getUrlStats = async (code) => {
 
     if (!isValidCode(code)) {

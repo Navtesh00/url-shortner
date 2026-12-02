@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import databaseConnection from "./src/config/db.js";
 import app from "./src/app.js";
 import { logger } from "./src/utils/logger.js";
+import { startFlushScheduler, stopFlushScheduler } from "./src/jobs/flush_scheduler.js";
 
 dotenv.config({ path: "./.env" });
 
@@ -14,6 +15,10 @@ const start = async () => {
         server = app.listen(process.env.PORT, () => {
             logger.info(`Server is running on port ${process.env.PORT}`);
         });
+
+        // Periodically enqueue flush jobs so the (separate) worker server can
+        // persist buffered visit counts to MongoDB.
+        startFlushScheduler();
     } catch (error) {
         logger.error("Failed to start server", error);
         process.exit(1);
@@ -23,6 +28,7 @@ const start = async () => {
 const shutdown = async (signal) => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
     if (server) {
+        stopFlushScheduler();
         server.close(async () => {
             try {
                 await mongoose.disconnect();
@@ -34,6 +40,7 @@ const shutdown = async (signal) => {
             }
         });
     } else {
+        stopFlushScheduler();
         process.exit(0);
     }
 };
