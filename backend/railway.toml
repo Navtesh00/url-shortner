@@ -1,0 +1,7 @@
+[build]
+builder = "RAILPACK"
+buildCommand = "npm ci --ignore-scripts"
+
+[deploy]
+startCommand = "npm start"
+healthcheckPath = "/health"
