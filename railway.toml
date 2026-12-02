@@ -1,0 +1,19 @@
+[services.backend]
+rootDir = "backend"
+startCommand = "npm start"
+
+[services.worker]
+rootDir = "worker"
+startCommand = "npm start"
+
+[env]
+NODE_ENV = "production"
+
+[services.backend.env]
+MONGO_URI = { fromVariable = "MONGO_URI" }
+REDIS_URL = { fromVariable = "REDIS_URL" }
+
+[services.worker.env]
+MONGO_URI = { fromVariable = "MONGO_URI" }
+REDIS_URL = { fromVariable = "REDIS_URL" }
+KEY_PREFIX = "urlShortener:prod"
