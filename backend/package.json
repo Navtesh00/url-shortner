@@ -54,6 +54,7 @@
     }
   },
   "dependencies": {
+    "@upstash/redis": "^1.41.1",
     "bullmq": "^6.3.11",
     "compression": "^1.8.2",
     "cors": "^2.8.6",

@@ -24,9 +24,9 @@ const corsOptions = {
 };
 app.use(cors(corsOptions));
 
-// app.use("/health", (_req, res) => {
-//     res.status(200).json({ status: "ok" });
-// });
+app.use("/health", (_req, res) => {
+    res.status(200).json({ status: "ok" });
+});
 
 app.get("/health/db", async (_req, res) => {
     try {

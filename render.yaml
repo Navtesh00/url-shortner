@@ -2,14 +2,13 @@ services:
   - type: web
     name: url-shortener-api
     runtime: node
+    nodeVersion: 20
     rootDir: backend
     buildCommand: npm ci --ignore-scripts
     startCommand: npm start
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 10000
       - key: MONGO_URI
         sync: false
       - key: REDIS_HOST
@@ -22,3 +21,22 @@ services:
         sync: false
     healthCheckPath: /health
     autoDeploy: true
+
+  - type: worker
+    name: url-shortener-worker
+    runtime: node
+    nodeVersion: 22.x.x
+    rootDir: worker
+    buildCommand: npm ci --ignore-scripts
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        value: "6379"
+      - key: KEY_PREFIX
+        value: urlShortener:prod

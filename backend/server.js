@@ -3,6 +3,7 @@ import databaseConnection from "./src/config/db.js";
 import app from "./src/app.js";
 import { logger } from "./src/utils/logger.js";
 import { startFlushScheduler, stopFlushScheduler } from "./src/jobs/flush_scheduler.js";
+import mongoose from "mongoose";
 
 dotenv.config({ path: "./.env" });
 
@@ -12,8 +13,10 @@ const start = async () => {
     try {
         await databaseConnection();
 
-        server = app.listen(process.env.PORT, () => {
-            logger.info(`Server is running on port ${process.env.PORT}`);
+        const PORT = process.env.PORT ||3001
+ 
+        server = app.listen(PORT, () => {
+            logger.info(`Server is running on port ${PORT}`);
         });
 
         // Periodically enqueue flush jobs so the (separate) worker server can
@@ -44,8 +47,6 @@ const shutdown = async (signal) => {
         process.exit(0);
     }
 };
-
-import mongoose from "mongoose";
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));

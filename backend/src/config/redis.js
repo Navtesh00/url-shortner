@@ -3,9 +3,7 @@ import dotenv from "dotenv";
 import { logger } from "../utils/logger.js";
 dotenv.config();
 
-const client = new Redis({
-    host: process.env.REDIS_HOST,
-    port: process.env.REDIS_PORT,
+const client = new Redis(process.env.REDIS_URL, {
     maxRetriesPerRequest: null,
 });
 
