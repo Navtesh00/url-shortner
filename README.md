@@ -81,8 +81,8 @@ API listens at `http://localhost:3001`.
 In a second terminal:
 
 ```bash
-cd backend
-npm run worker:dev
+cd worker
+npm run dev
 ```
 
 > Without the worker, redirects still work — but visit counts won't increment.
@@ -163,7 +163,6 @@ Visit totals are eventually consistent — they update asynchronously via the wo
 url-shortener-api/
 ├── backend/
 │   ├── server.js          # API entry point
-│   ├── worker.js          # Visit-counting worker (+ flush scheduler)
 │   ├── src/
 │   │   ├── app.js         # Express app setup
 │   │   ├── config/        # MongoDB, Redis, BullMQ connections
@@ -174,6 +173,10 @@ url-shortener-api/
 │   │   ├── services/      # URL creation, lookup, cache, visit logic
 │   │   └── utils/         # Validators & application errors
 │   └── tests/             # Jest unit tests
+├── worker/
+│   ├── worker.js          # Visit-counting worker entry point
+│   ├── src/               # Flush worker, scheduler, Mongo/Redis config
+│   └── railway.toml       # Railway service config
 ├── frontend/
 │   ├── next.config.ts     # Next.js rewrites (/backend/* → API)
 │   └── src/
@@ -197,9 +200,14 @@ url-shortener-api/
 |---------|---------|
 | `npm start` | Production API |
 | `npm run dev` | API with auto-restart |
-| `npm run worker` | BullMQ visit worker |
-| `npm run worker:dev` | Worker with auto-restart |
 | `npm test` | Jest unit tests |
+
+### Worker
+
+| Command | Purpose |
+|---------|---------|
+| `npm start` | Production visit worker (Railway) |
+| `npm run dev` | Worker with auto-restart |
 
 ### Frontend
 
@@ -222,7 +230,7 @@ Before exposing publicly:
 - Configure production CORS to allow only trusted frontend origins.
 - Use HTTPS for all public traffic, and TLS for MongoDB / Redis where supported.
 - Store credentials in your host's secret manager — never commit `.env`.
-- Run the worker separately from the API and supervise both (pm2, systemd, or your platform's process manager).
+- Deploy the API to Render (`render.yaml`) and the worker to Railway (`worker/railway.toml`) as separate services.
 - Enable Redis persistence (`appendonly yes`) if visit counts must survive restarts.
 
 ### Hardening checklist
