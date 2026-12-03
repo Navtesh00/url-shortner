@@ -141,22 +141,22 @@ jobs:
             "$RENDER_DEPLOY_HOOK_URL"
 
   deploy-worker:
-    name: Deploy Worker to Render
+    name: Deploy Worker to Railway
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Trigger Render worker deployment
+      - name: Trigger Railway worker deployment
         env:
-          RENDER_DEPLOY_HOOK_URL_WORKER: ${{ secrets.RENDER_DEPLOY_HOOK_URL_WORKER }}
+          RAILWAY_DEPLOY_HOOK_URL_WORKER: ${{ secrets.RAILWAY_DEPLOY_HOOK_URL_WORKER }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
-          if [ -z "$RENDER_DEPLOY_HOOK_URL_WORKER" ]; then
-            echo "Render worker deploy hook secret is missing."
+          if [ -z "$RAILWAY_DEPLOY_HOOK_URL_WORKER" ]; then
+            echo "Railway worker deploy hook secret is missing."
             exit 1
           fi
 
@@ -171,4 +171,4 @@ jobs:
             --max-time 30 \
             --get \
             --data-urlencode "ref=${COMMIT_SHA}" \
-            "$RENDER_DEPLOY_HOOK_URL_WORKER"
+            "$RAILWAY_DEPLOY_HOOK_URL_WORKER"
