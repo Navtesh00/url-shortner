@@ -18,7 +18,7 @@ export const shortenUrl = async (req, res) => {
 export const redirectToLongUrl = async (req, res) => {
     const longURL = await resolveLongUrl(req.params.code);
 
-    res.redirect(200, longURL);
+    res.redirect(302, longURL);
 }
 
 export const fetchUrlStats = async (req, res) => {

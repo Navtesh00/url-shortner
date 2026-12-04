@@ -83,7 +83,10 @@ describe("url_controllers", () => {
             await redirectToLongUrl(req, res);
 
             expect(resolveLongUrl).toHaveBeenCalledWith("AAAAAA");
-            expect(res.redirect).toHaveBeenCalledWith(200, "https://example.com");
+            expect(res.redirect).toHaveBeenCalledWith(
+                302,
+                "https://example.com"
+            );
         });
 
         it("throws 400 for an invalid code", async () => {
