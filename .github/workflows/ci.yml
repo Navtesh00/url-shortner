@@ -155,6 +155,11 @@ jobs:
         working-directory: worker
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
+          RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
         run: |
-          npm i -g @railway/cli
-          railway up --service worker --environment production --ci
+          npm install -g @railway/cli
+          railway up \
+            --service "$RAILWAY_SERVICE_ID" \
+            --environment production \
+            --ci
