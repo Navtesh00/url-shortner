@@ -140,19 +140,18 @@ jobs:
             --data-urlencode "ref=${COMMIT_SHA}" \
             "$RENDER_DEPLOY_HOOK_URL"
 
+ 
   deploy-worker:
     name: Deploy Worker to Railway
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Deploy worker to Railway
-        working-directory: worker
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
@@ -162,11 +161,13 @@ jobs:
           set -euo pipefail
 
           curl --tlsv1.2 --proto '=https' --proto-redir '=https' -fsSL https://railway.com/install.sh -o /tmp/railway-install.sh
+
           echo "$EXPECTED_RAILWAY_INSTALL_HASH  /tmp/railway-install.sh" | sha256sum --check --status \
             || { echo "Railway install script hash verification failed"; exit 1; }
-          bash /tmp/railway-install.sh
 
+          bash /tmp/railway-install.sh
           export PATH="$HOME/.railway/bin:$PATH"
+
           railway up \
             --service "$RAILWAY_SERVICE_ID" \
             --environment production \
