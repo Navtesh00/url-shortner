@@ -4,3 +4,4 @@ buildCommand = "npm ci --ignore-scripts"
 
 [deploy]
 startCommand = "npm start"
+restartPolicyType = "ON_FAILURE"
