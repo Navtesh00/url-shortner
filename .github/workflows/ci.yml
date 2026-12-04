@@ -157,8 +157,16 @@ jobs:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
           RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
+          EXPECTED_RAILWAY_INSTALL_HASH: "3675a6fc3ad9536c0434366d993af38488e8a038cea1e58c4330b36371ec717d"
         run: |
-          npm install -g @railway/cli
+          set -euo pipefail
+
+          curl -fsSL https://railway.com/install.sh -o /tmp/railway-install.sh
+          echo "$EXPECTED_RAILWAY_INSTALL_HASH  /tmp/railway-install.sh" | sha256sum --check --status \
+            || { echo "Railway install script hash verification failed"; exit 1; }
+          bash /tmp/railway-install.sh
+
+          export PATH="$HOME/.railway/bin:$PATH"
           railway up \
             --service "$RAILWAY_SERVICE_ID" \
             --environment production \
