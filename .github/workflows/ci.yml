@@ -161,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          curl -fsSL https://railway.com/install.sh -o /tmp/railway-install.sh
+          curl --tlsv1.2 -fsSL https://railway.com/install.sh -o /tmp/railway-install.sh
           echo "$EXPECTED_RAILWAY_INSTALL_HASH  /tmp/railway-install.sh" | sha256sum --check --status \
             || { echo "Railway install script hash verification failed"; exit 1; }
           bash /tmp/railway-install.sh
