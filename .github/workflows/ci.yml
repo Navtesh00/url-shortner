@@ -145,30 +145,16 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
-      - name: Trigger Railway worker deployment
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Deploy worker to Railway
+        working-directory: worker
         env:
-          RAILWAY_DEPLOY_HOOK_URL_WORKER: ${{ secrets.RAILWAY_DEPLOY_HOOK_URL_WORKER }}
-          COMMIT_SHA: ${{ github.sha }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          set -euo pipefail
-
-          if [ -z "$RAILWAY_DEPLOY_HOOK_URL_WORKER" ]; then
-            echo "Railway worker deploy hook secret is missing."
-            exit 1
-          fi
-
-          curl \
-            --fail \
-            --silent \
-            --show-error \
-            --retry 3 \
-            --retry-delay 5 \
-            --retry-all-errors \
-            --connect-timeout 10 \
-            --max-time 30 \
-            --get \
-            --data-urlencode "ref=${COMMIT_SHA}" \
-            "$RAILWAY_DEPLOY_HOOK_URL_WORKER"
+          npm i -g @railway/cli
+          railway up --service worker --environment production --ci
