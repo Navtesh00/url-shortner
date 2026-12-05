@@ -145,7 +145,11 @@ PRD.md
 
 # Agent and workflow docs
 AGENTS.md
+CLAUDE.md
 WORKFLOW.md
+
+# Local design exports
+*.zip
 
 # OpenCode config
 opencode.json

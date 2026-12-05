@@ -27,5 +27,9 @@ export function CountUp({
     requestAnimationFrame(frame);
   }, [value]);
 
-  return <span ref={ref} className={className} />;
+  return (
+    <span ref={ref} className={className}>
+      {value}
+    </span>
+  );
 }
