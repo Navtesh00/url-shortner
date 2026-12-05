@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowUpRight, BarChart3, Link2 } from "lucide-react";
+import { AlertCircle, ArrowUpRight, BarChart3, CheckCircle2, Link2 } from "lucide-react";
 
 import { buildShortLink, shortenUrl, type UrlRecord } from "@/lib/api";
 import { isValidHttpUrl } from "@/lib/validators";
@@ -43,34 +44,54 @@ export function ShortenForm() {
   }
 
   return (
-    <div className="space-y-6">
-      <form className="flex flex-col gap-3 sm:flex-row" onSubmit={handleSubmit}>
-        <input
-          value={longURL}
-          onChange={(e) => {
-            setLongURL(e.target.value);
-            if (error) setError(null);
-          }}
-          disabled={isPending}
-          type="url"
-          inputMode="url"
-          placeholder="https://your-very-long-link.com/analytics?report=42"
-          className="flex-1 rounded-lg border border-input bg-background px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-        />
-        <button
-          type="submit"
-          disabled={isPending}
-          className="whitespace-nowrap rounded-lg bg-brand px-6 py-3 text-sm font-medium text-brand-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isPending ? "Shortening…" : "Shorten"}
-        </button>
-      </form>
+    <div className="space-y-4 text-left">
+      <form
+        className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5"
+        onSubmit={handleSubmit}
+      >
+        <label htmlFor="long-url" className="text-xs font-medium text-muted-foreground">
+          Long URL
+        </label>
 
-      {error ? (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Link2
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              id="long-url"
+              value={longURL}
+              onChange={(e) => {
+                setLongURL(e.target.value);
+                if (error) setError(null);
+              }}
+              disabled={isPending}
+              type="url"
+              inputMode="url"
+              autoComplete="url"
+              required
+              placeholder="https://your-very-long-link.com/analytics?report=42"
+              className="h-12 w-full rounded-lg border border-input bg-background pl-10 pr-4 text-sm placeholder:text-muted-foreground/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:opacity-50"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isPending}
+            className="inline-flex h-12 items-center justify-center whitespace-nowrap rounded-lg bg-brand px-6 text-sm font-medium text-brand-foreground transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isPending ? "Shortening…" : "Shorten"}
+          </button>
+        </div>
+
+        {error ? (
+          <p className="mt-3 flex items-start gap-1.5 text-sm text-destructive" role="alert">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            {error}
+          </p>
+        ) : null}
+      </form>
 
       {record ? <ShortenResult record={record} /> : null}
     </div>
@@ -81,9 +102,9 @@ function ShortenResult({ record }: { record: UrlRecord }) {
   const shortLink = buildShortLink(record.shortURL);
 
   return (
-    <div className="rounded-xl border border-white/10 bg-card p-5">
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-2">
-        <Link2 className="size-4 text-brand" />
+        <CheckCircle2 className="size-4 text-teal" aria-hidden="true" />
         <h3 className="text-sm font-medium">Your short link</h3>
       </div>
 
@@ -93,9 +114,9 @@ function ShortenResult({ record }: { record: UrlRecord }) {
           href={shortLink}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          Open <ArrowUpRight className="size-3.5" />
+          Open <ArrowUpRight className="size-3.5" aria-hidden="true" />
         </a>
       </div>
 
@@ -103,15 +124,16 @@ function ShortenResult({ record }: { record: UrlRecord }) {
         {truncateMiddle(record.longURL, 64)}
       </p>
 
-      <div className="mt-4 flex items-center gap-2 border-t border-white/5 pt-4">
+      <div className="mt-4 flex items-center gap-2 border-t border-border pt-4">
         <span className="text-xs text-muted-foreground">Clicks</span>
-        <CountUp value={record.totalVisits} className="text-sm font-semibold" />
-        <a
+        <CountUp value={record.totalVisits} className="text-sm font-semibold tabular-nums" />
+        <Link
           href={`/stats/${record.shortURL}`}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-teal transition-colors hover:bg-secondary"
         >
-          <BarChart3 className="size-3.5" /> View stats
-        </a>
+          <BarChart3 className="size-3.5" aria-hidden="true" />
+          View stats
+        </Link>
       </div>
     </div>
   );

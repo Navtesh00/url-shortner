@@ -22,8 +22,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-brand: var(--brand, oklch(0.72 0.2 352.53));
-  --color-brand-foreground: var(--brand-foreground, oklch(0.985 0 0));
+  --color-brand: var(--brand, #c2410c);
+  --color-brand-foreground: var(--brand-foreground, #ffffff);
+  --color-teal: var(--teal, #006a61);
+  --color-teal-foreground: var(--teal-foreground, #ffffff);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -32,35 +34,50 @@
 }
 
 :root {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.17 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.17 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.22 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.22 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.26 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.72 0.2 352.53);
-  --brand: oklch(0.72 0.2 352.53);
-  --brand-foreground: oklch(0.985 0 0);
-  --radius: 0.75rem;
+  --background: #fbf9f6;
+  --foreground: #1b1c1a;
+  --card: #ffffff;
+  --card-foreground: #1b1c1a;
+  --popover: #ffffff;
+  --popover-foreground: #1b1c1a;
+  --primary: #9b2f00;
+  --primary-foreground: #ffffff;
+  --secondary: #e8f7f4;
+  --secondary-foreground: #006a61;
+  --muted: #f5f3f0;
+  --muted-foreground: #59413a;
+  --accent: #efeeeb;
+  --accent-foreground: #1b1c1a;
+  --destructive: #ba1a1a;
+  --border: #e1bfb5;
+  --input: #d9c0b8;
+  --ring: #c2410c;
+  --brand: #c2410c;
+  --brand-foreground: #ffffff;
+  --teal: #006a61;
+  --teal-foreground: #ffffff;
+  --radius: 0.5rem;
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(48rem 32rem at 50% -8rem, rgba(194, 65, 12, 0.07), transparent 70%),
+      radial-gradient(36rem 24rem at 100% 0%, rgba(0, 106, 97, 0.05), transparent 70%);
+    background-repeat: no-repeat;
     font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  ::selection {
+    background: rgba(194, 65, 12, 0.18);
   }
 }

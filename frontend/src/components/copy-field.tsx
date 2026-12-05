@@ -18,11 +18,16 @@ export function CopyField({ value }: { value: string }) {
     <button
       type="button"
       onClick={onCopy}
-      className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-background/60 px-3 py-2 font-mono text-sm text-foreground transition-colors hover:bg-accent"
+      aria-label={copied ? "Copied" : `Copy ${value}`}
+      className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2.5 font-mono text-sm text-foreground transition-colors hover:bg-accent"
     >
       <span className="truncate">{value}</span>
       <span className="ml-auto shrink-0 text-muted-foreground">
-        {copied ? <Check className="size-3.5 text-brand" /> : <Copy className="size-3.5" />}
+        {copied ? (
+          <Check className="size-3.5 text-teal" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" aria-hidden="true" />
+        )}
       </span>
     </button>
   );
