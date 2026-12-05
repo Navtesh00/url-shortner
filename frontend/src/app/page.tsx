@@ -5,7 +5,7 @@ import { ShortenForm } from "@/components/shorten-form";
 const features = [
   { icon: Zap, title: "302 redirects", body: "Cached in Redis, served in milliseconds." },
   { icon: BarChart3, title: "Visit analytics", body: "See clicks and the last time it was opened." },
-  { icon: Link2, title: "Six-character codes", body: "Short, readable, and unique." },
+  { icon: Link2, title: "Collision-free codes", body: "Seven characters, never a duplicate." },
 ];
 
 export default function HomePage() {
@@ -14,7 +14,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-2xl text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
           <span className="size-1.5 rounded-full bg-teal" />
-          6-character codes · visit tracking
+          7-character codes · visit tracking
         </div>
 
         <h1 className="mt-6 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">

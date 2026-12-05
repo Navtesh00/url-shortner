@@ -7,7 +7,7 @@ Next.js 16 App Router frontend for the URL shortener API. Provides the shorten f
 | Path | Purpose |
 |------|---------|
 | `/` | Home — shorten form to create a new short link |
-| `/stats` | Stats lookup — enter a 6-character code to view click counts |
+| `/stats` | Stats lookup — enter a 6- or 7-character code to view click counts |
 | `/stats/[code]` | Per-code stats page — live visit count, last visit time, copyable short link |
 
 ## Connecting to the backend
@@ -84,4 +84,4 @@ npm run lint
 
 - `@/*` maps to `frontend/src/*`.
 - `NEXT_PUBLIC_API_URL` is the origin used for displayed/copied short links, not for proxying — it's duplicated in `src/lib/api.ts:32` and `src/components/stats-view.tsx:21`; keep both (and `BACKEND_URL`) in sync.
-- Backend has no CORS middleware; the proxy rewrite is the CORS workaround. In production, configure CORS on the backend to allow only the frontend origin.
+- The backend uses a CORS allowlist (`FRONTEND_ORIGIN`); the proxy rewrite simply keeps browser calls same-origin in development.

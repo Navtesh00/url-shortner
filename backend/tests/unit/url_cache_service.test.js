@@ -10,6 +10,7 @@ jest.mock("../../src/config/redis.js", () => ({
     sscan: jest.fn(),
     pipeline: jest.fn(),
     multi: jest.fn(),
+    eval: jest.fn(),
 }));
 jest.mock("../../src/utils/logger.js", () => ({
     logger: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
@@ -18,16 +19,22 @@ jest.mock("../../src/utils/logger.js", () => ({
 import client from "../../src/config/redis.js";
 import { logger } from "../../src/utils/logger.js";
 import {
+    CACHE_TTL_SECONDS,
+    CACHE_NOT_FOUND_TTL_SECONDS,
+    LOCK_TTL_MS,
     getCachedUrl,
     setCache,
     bufferVisit,
     getCachedNotFoundUrl,
     setCacheNotFoundUrl,
+    acquireLock,
+    releaseLock,
     lookupUrl,
     bufferKey,
     dirtyKey,
     flushKey,
     cacheKey,
+    lockKey,
 } from "../../src/services/url_cache_service.js";
 
 describe("url_cache_service", () => {
@@ -47,7 +54,7 @@ describe("url_cache_service", () => {
     });
 
     describe("setCache", () => {
-        it("stores a bare long URL string with EX TTL", async () => {
+        it("stores a bare long URL string with a jittered EX TTL", async () => {
             client.set.mockResolvedValue("OK");
             await setCache("abc", "https://example.com");
 
@@ -57,6 +64,10 @@ describe("url_cache_service", () => {
                 "EX",
                 expect.any(Number),
             );
+
+            const ttl = client.set.mock.calls[0][3];
+            expect(ttl).toBeGreaterThanOrEqual(Math.floor(CACHE_TTL_SECONDS * 0.9));
+            expect(ttl).toBeLessThanOrEqual(Math.floor(CACHE_TTL_SECONDS * 1.1));
         });
     });
 
@@ -121,6 +132,44 @@ describe("url_cache_service", () => {
         });
     });
 
+    describe("single-flight lock", () => {
+        it("acquires the lock with SET NX PX", async () => {
+            client.set.mockResolvedValue("OK");
+
+            await expect(acquireLock("abc", "token-1")).resolves.toBe(true);
+            expect(client.set).toHaveBeenCalledWith(
+                expect.stringContaining(":lock:url:abc"),
+                "token-1",
+                "PX",
+                LOCK_TTL_MS,
+                "NX",
+            );
+        });
+
+        it("reports contention when SET returns null", async () => {
+            client.set.mockResolvedValue(null);
+
+            await expect(acquireLock("abc", "token-1")).resolves.toBe(false);
+        });
+
+        it("releases only its own lock via a Lua compare-and-delete", async () => {
+            client.eval.mockResolvedValue(1);
+
+            await releaseLock("abc", "token-1");
+
+            expect(client.eval).toHaveBeenCalledWith(
+                expect.stringContaining("redis.call"),
+                1,
+                expect.stringContaining(":lock:url:abc"),
+                "token-1",
+            );
+        });
+
+        it("builds a lock key in the cache namespace", () => {
+            expect(lockKey("abc")).toContain(":lock:url:abc");
+        });
+    });
+
     describe("key builders", () => {
         it("builds cache key", () => {
             expect(cacheKey("abc")).toContain(":url:abc");
@@ -150,15 +199,20 @@ describe("url_cache_service", () => {
     });
 
     describe("setCacheNotFoundUrl", () => {
-        it("sets a short-lived not-found marker", async () => {
+        it("sets a short-lived, jittered not-found marker", async () => {
             client.set.mockResolvedValue("OK");
             await setCacheNotFoundUrl("abc");
+
             expect(client.set).toHaveBeenCalledWith(
                 expect.stringContaining(":notFound:abc"),
                 "1",
                 "EX",
                 expect.any(Number),
             );
+
+            const ttl = client.set.mock.calls[0][3];
+            expect(ttl).toBeGreaterThanOrEqual(Math.floor(CACHE_NOT_FOUND_TTL_SECONDS * 0.9));
+            expect(ttl).toBeLessThanOrEqual(Math.floor(CACHE_NOT_FOUND_TTL_SECONDS * 1.1));
         });
     });
 });

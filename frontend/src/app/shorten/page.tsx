@@ -10,7 +10,7 @@ export default function ShortenPage() {
       <div className="mb-10 text-center">
         <h1 className="text-3xl font-semibold tracking-tight">Shorten a link</h1>
         <p className="mx-auto mt-2 max-w-md text-pretty text-muted-foreground">
-          Works with any http or https address. You get a six-character code back.
+          Works with any http or https address. You get a short code back.
         </p>
       </div>
       <ShortenForm />

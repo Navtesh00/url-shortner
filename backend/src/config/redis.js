@@ -5,6 +5,9 @@ dotenv.config();
 
 const client = new Redis(process.env.REDIS_URL, {
     maxRetriesPerRequest: null,
+    // Do not let a stalled Redis turn the redirect path into an unbounded
+    // wait. On timeout the cache helpers fail open to MongoDB.
+    commandTimeout: 1000,
 });
 
 client.on("connect", () => {

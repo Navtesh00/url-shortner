@@ -1,13 +1,8 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
-import { shortenUrl, redirectToLongUrl, fetchUrlStats, flushVisits } from "../controllers/url_controllers.js";
+import { shortenUrl, redirectToLongUrl, fetchUrlStats } from "../controllers/url_controllers.js";
 
 const router = Router();
-
-// Health endpoint
-router.get("/health", (_req, res) => {
-    res.status(200).json({ status: "ok" });
-});
 
 // Rate limiter for URL shortening endpoint
 const shortenLimiter = rateLimit({
@@ -30,12 +25,9 @@ const codeLimiter = rateLimit({
 router.post("/api/url_shortener", shortenLimiter, shortenUrl);
 
 // API endpoint to get URL statistics
-router.get("/api/:code/stats", fetchUrlStats);
+router.get("/api/:code/stats", codeLimiter, fetchUrlStats);
 
 // URL redirection
 router.get("/:code", redirectToLongUrl);
-
-// // Flush visit counts (called by the worker flush job)
-// router.post("/api/flush-visits", flushVisits);
 
 export default router;

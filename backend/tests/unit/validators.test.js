@@ -30,16 +30,20 @@ describe("isValidUrl", () => {
 });
 
 describe("isValidCode", () => {
-    it("accepts exactly 6 alphanumeric characters", () => {
+    it("accepts 6 or 7 alphanumeric characters", () => {
         expect(isValidCode("aB3xK9")).toBe(true);
+        expect(isValidCode("aB3xK9z")).toBe(true);
         expect(isValidCode("ABCDEF")).toBe(true);
+        expect(isValidCode("ABCDEFG")).toBe(true);
         expect(isValidCode("123456")).toBe(true);
+        expect(isValidCode("1234567")).toBe(true);
         expect(isValidCode("abcdef")).toBe(true);
+        expect(isValidCode("abcdefg")).toBe(true);
     });
 
     it("rejects wrong length", () => {
         expect(isValidCode("abc")).toBe(false);
-        expect(isValidCode("abcdefg")).toBe(false);
+        expect(isValidCode("abcdefgh")).toBe(false);
         expect(isValidCode("")).toBe(false);
     });
 

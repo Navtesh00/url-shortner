@@ -16,8 +16,11 @@ describe("URL Mongoose schema", () => {
         expect(path.options.index).toBe(true);
         expect(path.options.type).toBe(String);
         expect(path.options.minlength).toBe(6);
-        expect(path.options.maxlength).toBe(10);
+        expect(path.options.maxlength).toBe(7);
         expect(path.options.match).toBeInstanceOf(RegExp);
+        expect(path.options.match.test("abcdef")).toBe(true);
+        expect(path.options.match.test("abcdefg")).toBe(true);
+        expect(path.options.match.test("abcdefgh")).toBe(false);
     });
 
     it("totalVisits defaults to 0 and has min 0", () => {

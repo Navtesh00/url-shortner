@@ -30,9 +30,6 @@
     "transform": {
       "^.+\\.[m]?js$": "babel-jest"
     },
-    "transformIgnorePatterns": [
-      "<rootDir>/node_modules/(?!nanoid)"
-    ],
     "collectCoverageFrom": [
       "src/**/*.js",
       "!src/config/db.js",
@@ -64,7 +61,6 @@
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
     "mongoose": "^9.10.1",
-    "nanoid": "^6.0.1",
     "nodemon": "^1.14.10"
   },
   "devDependencies": {

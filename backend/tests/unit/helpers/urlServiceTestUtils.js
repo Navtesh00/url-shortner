@@ -1,4 +1,5 @@
-export const VALID_CODE = "AAAAAA";
+export const VALID_CODE = "AAAAAAA";
+export const LEGACY_CODE = "AAAAAA";
 
 export const makeUrlDoc = (overrides = {}) => ({
     _id: "id1",

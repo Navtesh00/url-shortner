@@ -20,7 +20,7 @@ Only `totalVisits` and `lastVisitedAt`. Per-day, country, referrer, and user-age
 
 **Is there authentication?**
 
-No — the V1 API is public and unauthenticated. Add rate limiting before exposing it publicly.
+No — the V1 API is public and unauthenticated. Creation is rate-limited to 10 requests/minute per IP and stats lookups to 30.
 
 ## Glossary
 
@@ -28,6 +28,8 @@ No — the V1 API is public and unauthenticated. Add rate limiting before exposi
 |------|---------|
 | Cache hit | Redis already holds the URL record for the requested code. |
 | Cache miss | No Redis record → API falls back to MongoDB. |
+| Single-flight lock | A short Redis `NX` lock so only one request refills a cold code while others wait briefly. |
+| TTL jitter | Randomizing expiry by ±10% so keys written together do not all expire together. |
 | Negative caching | Brief caching of a not-found result to avoid repeated DB lookups. |
 | Asynchronous visit update | Redirect returns without waiting for the visit write to persist. |
 | Eventual consistency | Statistics become accurate shortly after the redirect, not within the same request. |
