@@ -22,7 +22,6 @@ import {
     CACHE_TTL_SECONDS,
     CACHE_NOT_FOUND_TTL_SECONDS,
     LOCK_TTL_MS,
-    getCachedUrl,
     setCache,
     bufferVisit,
     getCachedNotFoundUrl,
@@ -39,19 +38,6 @@ import {
 
 describe("url_cache_service", () => {
     beforeEach(() => jest.clearAllMocks());
-
-    describe("getCachedUrl", () => {
-        it("returns null on cache miss", async () => {
-            client.get.mockResolvedValue(null);
-            expect(await getCachedUrl("abc")).toBeNull();
-            expect(client.get).toHaveBeenCalledWith(expect.stringContaining(":url:abc"));
-        });
-
-        it("returns the bare long URL string on hit", async () => {
-            client.get.mockResolvedValue("https://example.com");
-            expect(await getCachedUrl("abc")).toBe("https://example.com");
-        });
-    });
 
     describe("setCache", () => {
         it("stores a bare long URL string with a jittered EX TTL", async () => {

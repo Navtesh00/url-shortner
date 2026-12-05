@@ -211,7 +211,7 @@ url-shortener-api/
 | `npm start` | Serve production build |
 | `npm run lint` | Lint |
 
-Backend unit tests live in `backend/tests/unit/`. Run `npm test` from `backend/` to execute them. The suite is **102 tests across 11 files with ~94.4% line coverage**; CI enforces a 70% threshold. Deep-dive engineering notes (cache keys, flush algorithm, validation rules) are in `docs/ENGINEERING.md`.
+Backend unit tests live in `backend/tests/unit/`. Run `npm test` from `backend/` to execute them. The suite is **100 tests across 11 files with ~94.3% line coverage**; CI enforces a 70% threshold. Deep-dive engineering notes (cache keys, flush algorithm, validation rules) are in `docs/ENGINEERING.md`.
 
 ### Performance
 
@@ -301,7 +301,7 @@ Short links can redirect users to arbitrary destinations. Syntax validation alon
 
 ## 🗺️ Roadmap
 
-- [x] **P0** — Automated unit tests and CI workflow (102 tests, 94.4% lines)
+- [x] **P0** — Automated unit tests and CI workflow (100 tests, 94.3% lines)
 - [x] **P0** — `/health` endpoint and graceful shutdown (Mongo; Redis/BullMQ drain still open)
 - [x] **P0** — Rate limiting on `POST /api/url_shortener` and stats lookups
 - [ ] **P1** — OpenAPI spec served at `/docs`

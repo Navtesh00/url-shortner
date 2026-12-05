@@ -27,14 +27,6 @@ const withJitter = (baseSeconds) =>
             (1 - CACHE_TTL_JITTER_RATIO + Math.random() * 2 * CACHE_TTL_JITTER_RATIO)
     );
 
-/** Returns the bare long URL string (or null), never JSON. */
-export const getCachedUrl = async (code) => {
-    const key = cacheKey(code);
-    const raw = await client.get(key);
-    if (!raw) return null;
-    return raw;
-}
-
 /** Stores the bare long URL string with a jittered TTL. Always sets EX. */
 export const setCache = async (code, longURL) => {
     const key = cacheKey(code);
