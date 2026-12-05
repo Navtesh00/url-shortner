@@ -16,6 +16,7 @@ jest.mock("../../src/utils/logger.js", () => ({
 }));
 
 import client from "../../src/config/redis.js";
+import { logger } from "../../src/utils/logger.js";
 import {
     getCachedUrl,
     setCache,
@@ -105,11 +106,12 @@ describe("url_cache_service", () => {
             expect(await lookupUrl("abc")).toEqual({ notFound: false, longURL: null });
         });
 
-        it("throws when the exists command errors", async () => {
+        it("falls back to a cache miss when the exists command errors", async () => {
             const err = new Error("redis down");
             mockMulti([[err, null], [null, null]]);
 
-            await expect(lookupUrl("abc")).rejects.toBe(err);
+            expect(await lookupUrl("abc")).toEqual({ notFound: false, longURL: null });
+            expect(logger.error).toHaveBeenCalled();
         });
 
         it("treats a GET command error as a cache miss", async () => {

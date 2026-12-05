@@ -54,21 +54,30 @@ export const setCacheNotFoundUrl = async (code) => {
 
 /** Reads the not-found marker and the cached URL in one Redis round trip. */
 export const lookupUrl = async (code) => {
-    const replies = await client.multi()
-        .exists(cacheNotFoundKey(code))
-        .get(cacheKey(code))
-        .exec();
+    try {
+        const replies = await client.multi()
+            .exists(cacheNotFoundKey(code))
+            .get(cacheKey(code))
+            .exec();
 
-    const [notFoundError, notFoundValue] = replies[0];
-    if (notFoundError) throw notFoundError;
+        const [notFoundError, notFoundValue] = replies[0];
+        if (notFoundError) throw notFoundError;
 
-    const [urlError, urlValue] = replies[1];
-    if (urlError) {
-        logger.error("Failed to get cached URL", urlError);
+        const [urlError, urlValue] = replies[1];
+        if (urlError) {
+            logger.error("Failed to get cached URL", urlError);
+        }
+
+        return {
+            notFound: Boolean(notFoundValue),
+            longURL: urlError ? null : (urlValue || null),
+        };
+    } catch(e) {
+        logger.error("Failed to lookup URL", e);
+        return {
+            notFound: false,
+            longURL: null,
+        };
+
     }
-
-    return {
-        notFound: Boolean(notFoundValue),
-        longURL: urlError ? null : (urlValue || null),
-    };
 }
