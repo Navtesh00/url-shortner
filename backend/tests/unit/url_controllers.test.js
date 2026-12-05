@@ -75,7 +75,7 @@ describe("url_controllers", () => {
     });
 
     describe("redirectToLongUrl", () => {
-        it("returns 200 redirect without enqueuing a flush job", async () => {
+        it("returns a 302 redirect without enqueuing a flush job", async () => {
             resolveLongUrl.mockResolvedValue("https://example.com");
             const req = { params: { code: "AAAAAA" } };
             const res = mockRes();

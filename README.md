@@ -225,9 +225,33 @@ Redirect load test (`backend/load-test.js`, k6, 50 VUs, 4-minute ramp — `FULL=
 | Failed requests | 0% |
 | 302 check pass rate | 100% |
 
-Measured on an idle 8 GB laptop. Benchmarks are host-sensitive: a later re-run on the same machine under heavy CPU/memory load dropped to 49,945 requests / 208 req/s / p95 261 ms, still with 0% failures. Treat the numbers as relative, not as a production capacity claim.
+Measured on an idle 8 GB laptop. Benchmarks are host-sensitive: a later re-run on the same machine under heavy CPU/memory load dropped to 49,945 requests / 208 req/s / p95 261 ms, still with 0% failures. A fresh 80-second run on the committed 7-character code reproduced 714.6 req/s at p95 56.55 ms (57,172 requests, 0% failed, 100% of 302 checks), confirming the counter/single-flight work is performance-neutral on the cache-hit path. Treat the numbers as relative, not as a production capacity claim.
 
-This measures the cached redirect path, not cache misses or production. On the live Singapore deployment, warm redirects measured 193–222 ms and `/health` 146–259 ms from India through Cloudflare; the first request after idle cold-starts in ~20–23 s on Render's free tier.
+Because the test resolves one **warm** code, every request is served from Redis and the database is never read — the hit path returns before `Url.findOne`. That is the cache-aside property, not the new lock; the cold path (counter allocation on create, single-flight fill on a miss) is covered by unit tests, not this benchmark. On the live Singapore deployment, warm redirects measured 193–222 ms and `/health` 146–259 ms from India through Cloudflare; the first request after idle cold-starts in ~20–23 s on Render's free tier.
+
+---
+
+## 🎤 Design decisions & interview talking points
+
+These are the trade-offs behind the code, phrased the way I'd defend them in a review or interview.
+
+- **Why cache-aside instead of reading Mongo on every redirect?** Redirects are read-heavy, so a cache hit must avoid the database entirely. `lookupUrl` does one Redis `MULTI` (`EXISTS notFound:<code>` + `GET url:<code>`); on a hit the handler returns before `Url.findOne` is ever reached. Misses populate Redis with a jittered TTL, and unknown codes get a short negative marker so repeated bad lookups don't hammer Mongo.
+
+- **Why a counter plus an affine map instead of random codes?** Random codes need a pre-insert existence check or a retry loop that gets hotter as the table fills. An atomic `findOneAndUpdate({ $inc: { seq: 1 } })` on one counter document gives every instance a distinct sequence with no coordination, and `(seq * 1_000_003 + 1_592_319_540) mod 62^7` maps it bijectively to a 7-character base62 code — collision-free by construction. Honest limits: the map is obfuscation, not secrecy (it's reversible and published), it leaks creation order, and the single counter document is a write hotspot at very high create rates.
+
+- **What does the single-flight lock actually buy?** On a cold code, `SET lock:url:<code> <uuid> NX PX 2000` lets exactly one request read Mongo and fill the cache while the rest poll for up to 200 ms, then fall through if the filler is slow. Release is a Lua compare-and-delete so a slow filler can't delete a newer lock. It is **per code**: it collapses a burst on *one* cold key and does nothing for N different cold keys. It reduces a stampede; it does not prove a single read.
+
+- **How are visits counted without a write per redirect?** Each redirect pipelines a Redis `INCR buffer:<code>` + `SADD dirty <code>`, and the 302 never waits on a database write. Every ~10 minutes the worker claims dirty codes with an atomic Lua script and applies the aggregated counts in one `bulkWrite`. The price is eventual consistency: stats can lag one flush window, and counts living in Redis are lost if Redis dies before a flush.
+
+- **Why jitter the TTLs, and what if Redis dies?** `±10%` jitter stops keys written together from expiring together and re-stampeding Mongo. Every hot-path Redis call is wrapped, so a Redis outage degrades to Mongo reads instead of 500s. The cost is honest too: with Redis down, the cache gives no protection at all, so that's a load-shedding risk, not just latency.
+
+- **What was the redirect bug?** Redirects answered `200` instead of `302`, so browsers rendered the body instead of navigating and the short link looked broken. The fix is `res.redirect(302, longURL)`, and the regression test asserts `res.redirect` is called with `302` (and not called on 400/404).
+
+- **What does the k6 benchmark prove?** It hits one **warm** code with redirects disabled (`maxRedirects: 0`) so it can observe the 302 directly. It measures hit-path throughput, p95 latency, failure rate and 302 pass rate on one host. It does **not** measure the cold path, Mongo latency, the lock, the worker flush, or database query counts.
+
+- **How much does the database do for 1,000 redirects?** For the same **warm** code: **0 Mongo reads** (the hit path returns before `Url.findOne`) and **0 per-request writes** (buffered in Redis, one `bulkWrite` per flush window). For a **cold** burst on that one code: one request fills and the rest poll, so it coalesces *toward* one read — design intent, not a hard guarantee (a slow fill or lock timeout falls through). For 1,000 **different** cold codes: 1,000 reads. The precise claim is "warm hits do zero DB reads; writes are batched; a single cold key coalesces toward one read" — not the ambiguous "1,000 requests, 1 query".
+
+- **Known gaps before production:** SSRF validation blocks private/reserved IP literals but does not resolve hostnames (so `localhost`/DNS rebinding can bypass), stats are eventually consistent, the counter is a single document, the lock is per-code and time-boxed, and graceful shutdown doesn't drain Redis/BullMQ yet. These are listed in the hardening checklist below.
 
 ---
 
