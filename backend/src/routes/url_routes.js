@@ -35,7 +35,7 @@ router.get("/api/:code/stats", fetchUrlStats);
 // URL redirection
 router.get("/:code", redirectToLongUrl);
 
-// Flush visit counts (called by the worker flush job)
-router.post("/api/flush-visits", flushVisits);
+// // Flush visit counts (called by the worker flush job)
+// router.post("/api/flush-visits", flushVisits);
 
 export default router;
