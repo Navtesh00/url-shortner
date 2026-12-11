@@ -82,95 +82,132 @@ export const createShortUrl = async (longURL) => {
     throw new AppError("Failed to create short URL", 500);
 };
 
-export const resolveLongUrl = async (code) => {
+const assertValidCode = (code) => {
     if (!isValidCode(code)) {
         throw new AppError("Please provide a valid code", 400);
     }
+};
 
-    const firstLookup = await safeLookup(code);
+/** Throws on a negative-cache hit; otherwise returns the cached URL or null. */
+const cachedLongUrlOrThrow = async (code) => {
+    const lookup = await safeLookup(code);
 
-    if (firstLookup.notFound) {
+    if (lookup.notFound) {
         throw new AppError("Not found URL", 404);
     }
 
-    if (firstLookup.longURL) {
-        await safeBufferVisit(code);
-        return firstLookup.longURL;
+    return lookup.longURL;
+};
+
+const recordVisitAndReturn = async (code, longURL) => {
+    await safeBufferVisit(code);
+    return longURL;
+};
+
+const tryAcquireLock = async (code, token) => {
+    try {
+        return (await acquireLock(code, token)) ? "acquired" : "busy";
+    } catch (err) {
+        logger.error("Failed to acquire URL cache lock", err);
+        return "error";
+    }
+};
+
+/** Polls briefly for the lock holder's cache fill; null when it is too slow. */
+const waitForCacheFill = async (code) => {
+    const deadline = Date.now() + LOCK_WAIT_MS;
+
+    while (Date.now() < deadline) {
+        await sleep(LOCK_POLL_MS);
+
+        const filled = await cachedLongUrlOrThrow(code);
+
+        if (filled) {
+            return filled;
+        }
+    }
+
+    return null;
+};
+
+/**
+ * Resolves from cache while a lock attempt is in flight, or returns null so
+ * the caller falls through to MongoDB. The holder is slow rather than the
+ * request waiting longer past LOCK_WAIT_MS.
+ */
+const resolveViaLock = async (code, lockState) => {
+    if (lockState === "acquired") {
+        // Double-check: another request may have filled the cache between
+        // the first lookup and the lock acquisition.
+        const rechecked = await cachedLongUrlOrThrow(code);
+        return rechecked ? recordVisitAndReturn(code, rechecked) : null;
+    }
+
+    if (lockState === "busy") {
+        const filled = await waitForCacheFill(code);
+        return filled ? recordVisitAndReturn(code, filled) : null;
+    }
+
+    return null;
+};
+
+const loadLongUrlFromMongo = async (code) => {
+    const url = await Url.findOne({ shortURL: code });
+
+    if (!url) {
+        await safeSetCacheNotFound(code);
+        throw new AppError("URL not found", 404);
+    }
+
+    // Awaited, in parallel, so the fill completes before resolveLongUrl's
+    // finally releases the lock; the safe* helpers log failures instead of
+    // rejecting, so a Redis outage still returns the URL.
+    await Promise.all([safeSetCache(code, url.longURL), safeBufferVisit(code)]);
+
+    return url.longURL;
+};
+
+const safeReleaseLock = async (code, token, lockState) => {
+    if (lockState !== "acquired") {
+        return;
+    }
+
+    try {
+        await releaseLock(code, token);
+    } catch (err) {
+        logger.error("Failed to release URL cache lock", err);
+    }
+};
+
+export const resolveLongUrl = async (code) => {
+    assertValidCode(code);
+
+    const cached = await cachedLongUrlOrThrow(code);
+
+    if (cached) {
+        return recordVisitAndReturn(code, cached);
     }
 
     // Only a genuine cache miss reaches this point. The lock coalesces
     // concurrent fills for the same code; it never runs on the hit path.
     const token = randomUUID();
-    let lockState = "error";
+    const lockState = await tryAcquireLock(code, token);
 
     try {
-        lockState = (await acquireLock(code, token)) ? "acquired" : "busy";
-    } catch (err) {
-        logger.error("Failed to acquire URL cache lock", err);
-    }
+        const filled = await resolveViaLock(code, lockState);
 
-    try {
-        if (lockState === "acquired") {
-            // Double-check: another request may have filled the cache between
-            // the first lookup and the lock acquisition.
-            const rechecked = await safeLookup(code);
-
-            if (rechecked.notFound) {
-                throw new AppError("Not found URL", 404);
-            }
-
-            if (rechecked.longURL) {
-                await safeBufferVisit(code);
-                return rechecked.longURL;
-            }
-        } else if (lockState === "busy") {
-            const deadline = Date.now() + LOCK_WAIT_MS;
-
-            while (Date.now() < deadline) {
-                await sleep(LOCK_POLL_MS);
-
-                const rechecked = await safeLookup(code);
-
-                if (rechecked.notFound) {
-                    throw new AppError("Not found URL", 404);
-                }
-
-                if (rechecked.longURL) {
-                    await safeBufferVisit(code);
-                    return rechecked.longURL;
-                }
-            }
-            // The lock holder is slow. Fall through to MongoDB rather than
-            // making the request wait longer.
+        if (filled) {
+            return filled;
         }
 
-        const url = await Url.findOne({ shortURL: code });
-
-        if (!url) {
-            await safeSetCacheNotFound(code);
-            throw new AppError("URL not found", 404);
-        }
-
-        safeSetCache(code, url.longURL);
-        safeBufferVisit(code);
-
-        return url.longURL;
+        return await loadLongUrlFromMongo(code);
     } finally {
-        if (lockState === "acquired") {
-            try {
-                await releaseLock(code, token);
-            } catch (err) {
-                logger.error("Failed to release URL cache lock", err);
-            }
-        }
+        await safeReleaseLock(code, token, lockState);
     }
 };
 
 export const getUrlStats = async (code) => {
-
-    if (!isValidCode(code)) {
-        throw new AppError("Please provide a valid code", 400);
-    }
+    assertValidCode(code);
 
     if (await safeGetCachedNotFound(code)) {
         throw new AppError("URL not found", 404);
