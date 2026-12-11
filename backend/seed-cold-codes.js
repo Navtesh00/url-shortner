@@ -8,6 +8,10 @@ import Url from "./src/models/url_models.js";
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const SEED_URL = "https://example.com/cold-bench";
 const CHUNK = 1000;
+// Chunks insert in parallel up to this many at a time. Batches themselves run
+// sequentially so at most CHUNK * INSERT_CONCURRENCY documents are held in
+// memory and at most INSERT_CONCURRENCY insertMany calls hit MongoDB at once.
+const INSERT_CONCURRENCY = 5;
 
 const args = process.argv.slice(2);
 const readArg = (name, fallback) => {
@@ -33,40 +37,66 @@ const base62 = (value) => {
 
 const codeFor = (index) => `Z${base62(index)}`;
 
-const main = async () => {
+const buildSeedDocs = (offset) => {
+    const size = Math.min(CHUNK, COUNT - offset);
+
+    return Array.from({ length: size }, (_, i) => ({
+        longURL: SEED_URL,
+        shortURL: codeFor(START + offset + i),
+    }));
+};
+
+const insertChunk = async (offset) => {
+    await Url.insertMany(buildSeedDocs(offset), { ordered: false });
+};
+
+/**
+ * Inserts one batch of chunks in parallel, then recurses to the next batch.
+ * Batches stay sequential (bounded memory and connection-pool pressure);
+ * recursion depth is COUNT / (CHUNK * INSERT_CONCURRENCY), at most 200 for
+ * the maximum COUNT of 1,000,000.
+ */
+const insertNextBatch = async (offset) => {
+    if (offset >= COUNT) {
+        return;
+    }
+
+    const batchOffsets = Array.from(
+        { length: INSERT_CONCURRENCY },
+        (_, i) => offset + i * CHUNK
+    ).filter((chunkOffset) => chunkOffset < COUNT);
+
+    await Promise.all(batchOffsets.map((chunkOffset) => insertChunk(chunkOffset)));
+
+    const inserted = Math.min(offset + CHUNK * INSERT_CONCURRENCY, COUNT);
+    console.log(`Inserted ${inserted}/${COUNT}`);
+
+    await insertNextBatch(offset + CHUNK * INSERT_CONCURRENCY);
+};
+
+try {
     await mongoose.connect(process.env.MONGO_URI);
 
     if (CLEANUP) {
         const { deletedCount } = await Url.deleteMany({ longURL: SEED_URL });
         console.log(`Removed ${deletedCount} seeded rows.`);
-        await mongoose.disconnect();
-        return;
+    } else {
+        if (!Number.isInteger(COUNT) || COUNT < 1 || COUNT > 1_000_000) {
+            throw new Error("--count must be an integer between 1 and 1,000,000");
+        }
+
+        // Idempotent: drop a previous seed run before inserting again. The
+        // ranges inserted below never overlap, so parallel chunks cannot
+        // create duplicate codes within a run.
+        await Url.deleteMany({ longURL: SEED_URL });
+
+        await insertNextBatch(0);
+
+        console.log(`Seeded ${COUNT} codes: ${codeFor(START)} .. ${codeFor(START + COUNT - 1)}`);
     }
-
-    if (!Number.isInteger(COUNT) || COUNT < 1 || COUNT > 1_000_000) {
-        throw new Error("--count must be an integer between 1 and 1,000,000");
-    }
-
-    // Idempotent: drop a previous seed run before inserting again.
-    await Url.deleteMany({ longURL: SEED_URL });
-
-    for (let offset = 0; offset < COUNT; offset += CHUNK) {
-        const size = Math.min(CHUNK, COUNT - offset);
-        const docs = Array.from({ length: size }, (_, i) => ({
-            longURL: SEED_URL,
-            shortURL: codeFor(START + offset + i),
-        }));
-
-        await Url.insertMany(docs, { ordered: false });
-        console.log(`Inserted ${offset + size}/${COUNT}`);
-    }
-
-    console.log(`Seeded ${COUNT} codes: ${codeFor(START)} .. ${codeFor(START + COUNT - 1)}`);
-    await mongoose.disconnect();
-};
-
-main().catch(async (error) => {
+} catch (error) {
     console.error(error.message);
+    process.exitCode = 1;
+} finally {
     await mongoose.disconnect().catch(() => {});
-    process.exit(1);
-});
+}
