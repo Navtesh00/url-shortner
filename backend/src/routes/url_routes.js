@@ -28,6 +28,6 @@ router.post("/api/url_shortener", shortenLimiter, shortenUrl);
 router.get("/api/:code/stats", codeLimiter, fetchUrlStats);
 
 // URL redirection
-router.get("/:code", redirectToLongUrl);
+router.get("/:code", codeLimiter, redirectToLongUrl);
 
 export default router;

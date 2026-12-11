@@ -73,7 +73,6 @@ export const createShortUrl = async (longURL) => {
             if (error.code !== 11000) {
                 throw error;
             }
-
             // A duplicate means the counter moved backwards (for example after
             // a restore). Keep the sequence and allocate a fresh value.
             logger.warn("Short code collision; retrying with a fresh sequence", { shortURL });
@@ -152,8 +151,8 @@ export const resolveLongUrl = async (code) => {
             throw new AppError("URL not found", 404);
         }
 
-        await safeSetCache(code, url.longURL);
-        await safeBufferVisit(code);
+        safeSetCache(code, url.longURL);
+        safeBufferVisit(code);
 
         return url.longURL;
     } finally {
