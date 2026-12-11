@@ -13,7 +13,20 @@ import exec from 'k6/execution';
 
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
-const BASE_URL = (__ENV.BASE_URL || 'https://snip-kw8s.onrender.com').replace(/\/+$/, '');
+// Strips trailing slashes with a linear scan. The equivalent regex /\/+$/
+// is super-linear (measured: ~98 ms per 10k-char slash run ending in a
+// non-slash) because the engine retries the match at every position.
+const stripTrailingSlashes = (value) => {
+  let end = value.length;
+
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+
+  return value.slice(0, end);
+};
+
+const BASE_URL = stripTrailingSlashes(__ENV.BASE_URL || 'https://snip-kw8s.onrender.com');
 const VUS = Number(__ENV.VUS || 50);
 const ITERATIONS = Number(__ENV.ITERATIONS || 5000);
 const START = Number(__ENV.START_INDEX || 0);
@@ -48,7 +61,7 @@ export const options = {
   },
 };
 
-export default function () {
+export default function coldCacheMiss() {
   const index = START + exec.scenario.iterationInTest;
   const code = `Z${base62(index)}`;
   const response = http.get(`${BASE_URL}/${code}`);

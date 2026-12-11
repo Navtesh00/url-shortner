@@ -6,12 +6,25 @@ export const CACHE_NOT_FOUND_TTL_SECONDS = 60 * 30;
 export const CACHE_TTL_JITTER_RATIO = 0.1;
 export const LOCK_TTL_MS = 2000;
 
-export const KEY_PREFIX = (process.env.KEY_PREFIX || "urlShortener:dev")
-    .trim()
-    .replace(/^["']/, "")
-    .replace(/["']$/, "")
-    .replace(/;+$/, "")
-    .trim() || "urlShortener:dev";
+// Strips trailing semicolons with a linear scan. The equivalent regex
+// /;+$/ is super-linear because the engine retries the match at every
+// position of a long semicolon run that ends in a non-semicolon.
+const stripTrailingSemicolons = (value) => {
+    let end = value.length;
+
+    while (end > 0 && value[end - 1] === ";") {
+        end -= 1;
+    }
+
+    return value.slice(0, end);
+};
+
+export const KEY_PREFIX = stripTrailingSemicolons(
+    (process.env.KEY_PREFIX || "urlShortener:dev")
+        .trim()
+        .replace(/^["']/, "")
+        .replace(/["']$/, "")
+).trim() || "urlShortener:dev";
 
 export const cacheKey = (code) => `${KEY_PREFIX}:url:${code}`;
 export const cacheNotFoundKey = (code) => `${KEY_PREFIX}:notFound:${code}`;
