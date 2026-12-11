@@ -23,6 +23,16 @@ export const options = {
         { duration: '20s', target: 50 },
         { duration: '10s', target: 0 },
       ],
+export const options = {
+  maxRedirects: 0,
+
+  stages: [
+    { duration: '30s', target: 5 },
+    { duration: '1m', target: 10 },
+    { duration: '1m', target: 25 },
+    { duration: '1m', target: 50 },
+    { duration: '30s', target: 0 },
+  ],
 
   thresholds: {
     http_req_failed: ['rate<0.01'],
