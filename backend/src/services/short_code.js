@@ -14,9 +14,13 @@ export const COUNTER_ID = "shortCode";
 const MULTIPLIER = 1_000_003n;
 const OFFSET = 1_592_319_540n;
 
+// All arithmetic below is BigInt-only: JS has no type annotations, so each
+// helper normalizes its operands to BigInt once at entry. Without this a
+// plain number operand makes the strict `!== 0n` loop checks always true
+// (a number is never strictly equal to a BigInt) and the loops never end.
 const gcd = (a, b) => {
-    let left = a;
-    let right = b;
+    let left = BigInt(a);
+    let right = BigInt(b);
 
     while (right !== 0n) {
         [left, right] = [right, left % right];
@@ -25,10 +29,14 @@ const gcd = (a, b) => {
     return left < 0n ? -left : left;
 };
 
-const mod = (value, modulus) => ((value % modulus) + modulus) % modulus;
+const mod = (value, modulus) => {
+    const dividend = BigInt(value);
+    const divisor = BigInt(modulus);
+    return ((dividend % divisor) + divisor) % divisor;
+};
 
 const modInverse = (value, modulus) => {
-    let [oldR, r] = [mod(value, modulus), modulus];
+    let [oldR, r] = [mod(value, modulus), BigInt(modulus)];
     let [oldS, s] = [1n, 0n];
 
     while (r !== 0n) {
