@@ -10,8 +10,6 @@ import { logger } from "./utils/logger.js";
 const app = express();
 app.disable("x-powered-by");
 
-console.log("env", process.env.NODE_ENV);
-
 app.use(helmet());
 app.use(compression());
 app.use(express.json({ limit: "10kb" }));
@@ -24,7 +22,7 @@ const corsOptions = {
 };
 app.use(cors(corsOptions));
 
-app.use("/health", (_req, res) => {
+app.get("/health", (_req, res) => {
     res.status(200).json({ status: "ok" });
 });
 

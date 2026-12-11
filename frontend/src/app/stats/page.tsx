@@ -15,7 +15,7 @@ export default function StatsLookup() {
     event.preventDefault();
     const value = code.trim();
     if (!isValidCode(value)) {
-      setError("A short code is exactly 6 letters or numbers.");
+      setError("A short code is 6 or 7 letters or numbers.");
       return;
     }
     setError(null);
@@ -31,7 +31,7 @@ export default function StatsLookup() {
         </span>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">View statistics</h1>
         <p className="mx-auto mt-2 max-w-md text-pretty text-muted-foreground">
-          Enter a six-character code to see how many times that link has been clicked.
+          Enter a six- or seven-character code to see how many times that link has been clicked.
         </p>
       </div>
 
@@ -46,9 +46,9 @@ export default function StatsLookup() {
             if (error) setError(null);
           }}
           minLength={6}
-          maxLength={6}
-          pattern="[A-Za-z0-9]{6}"
-          placeholder="e.g. aB3xK9"
+          maxLength={7}
+          pattern="[A-Za-z0-9]{6,7}"
+          placeholder="e.g. aB3xK9z"
           aria-label="Short code"
           aria-invalid={error ? true : undefined}
           className="h-12 flex-1 rounded-lg border border-input bg-card px-4 font-mono text-sm tracking-[0.2em] placeholder:tracking-normal placeholder:text-muted-foreground/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring/30"

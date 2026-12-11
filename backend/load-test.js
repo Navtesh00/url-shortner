@@ -1,6 +1,28 @@
 import http from 'k6/http';
 import { check } from 'k6';
 
+// The default ramp is a quick smoke run. Set FULL=1 for the 4-minute
+// benchmark that produced the numbers in README.md.
+const fullRun = __ENV.FULL === '1';
+
+export const options = {
+  maxRedirects: 0,
+
+  stages: fullRun
+    ? [
+        { duration: '30s', target: 5 },
+        { duration: '1m', target: 10 },
+        { duration: '1m', target: 25 },
+        { duration: '1m', target: 50 },
+        { duration: '30s', target: 0 },
+      ]
+    : [
+        { duration: '10s', target: 5 },
+        { duration: '20s', target: 10 },
+        { duration: '20s', target: 25 },
+        { duration: '20s', target: 50 },
+        { duration: '10s', target: 0 },
+      ],
 export const options = {
   maxRedirects: 0,
 

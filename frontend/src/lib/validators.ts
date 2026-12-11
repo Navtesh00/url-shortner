@@ -1,5 +1,5 @@
 /** Mirrors the rules in backend/src/utils/validators.js */
-const CODE_PATTERN = /^[a-zA-Z0-9]{6}$/;
+const CODE_PATTERN = /^[a-zA-Z0-9]{6,7}$/;
 
 export function isValidHttpUrl(value: string): boolean {
   if (value.trim() === "") return false;

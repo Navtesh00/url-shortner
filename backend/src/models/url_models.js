@@ -13,8 +13,8 @@ const urlSchema = new mongoose.Schema({
         unique: true,
         index: true,
         minlength: 6,
-        maxlength: 10,
-        match: /^[A-Za-z0-9]+$/
+        maxlength: 7,
+        match: /^[A-Za-z0-9]{6,7}$/
     },
     totalVisits: {
         type: Number,

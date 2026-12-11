@@ -1,4 +1,5 @@
-const CODE_PATTERN = /^[a-zA-Z0-9]{6}$/;
+// New codes are 7 characters; legacy 6-character links must keep working.
+const CODE_PATTERN = /^[a-zA-Z0-9]{6,7}$/;
 const ALLOWED_PROTOCOLS = ["http:", "https:"];
 
 // Private / reserved IP ranges per RFC 1918, RFC 5737, RFC 6598, RFC 4862, RFC 4291
