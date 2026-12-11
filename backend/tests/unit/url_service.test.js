@@ -298,6 +298,52 @@ describe("resolveLongUrl", () => {
 
         expect(result).toBe(doc.longURL);
         expect(bufferVisit).toHaveBeenCalledWith(VALID_CODE);
+        expect(releaseLock).toHaveBeenCalledTimes(1);
+    });
+
+    it("releases the lock only after the cache fill completes", async () => {
+        lookupUrl.mockResolvedValue(miss);
+        const doc = makeUrlDoc();
+        Url.findOne.mockResolvedValue(doc);
+        let completeFill;
+        setCache.mockReturnValue(new Promise((resolve) => {
+            completeFill = resolve;
+        }));
+
+        const pending = resolveLongUrl(VALID_CODE);
+        // Let the microtask chain run until it parks on the pending fill.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(releaseLock).not.toHaveBeenCalled();
+
+        completeFill();
+        await expect(pending).resolves.toBe(doc.longURL);
+        expect(releaseLock).toHaveBeenCalledTimes(1);
+    });
+
+    it("coalesces concurrent requests for the same cold code into one Mongo read", async () => {
+        let cacheFilled = false;
+        const doc = makeUrlDoc();
+        lookupUrl.mockImplementation(async () => (cacheFilled ? hit(doc.longURL) : miss));
+        acquireLock.mockResolvedValueOnce(true).mockResolvedValue(false);
+        Url.findOne.mockImplementation(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            return doc;
+        });
+        setCache.mockImplementation(async () => {
+            cacheFilled = true;
+        });
+
+        const [first, second] = await Promise.all([
+            resolveLongUrl(VALID_CODE),
+            resolveLongUrl(VALID_CODE),
+        ]);
+
+        expect(first).toBe(doc.longURL);
+        expect(second).toBe(doc.longURL);
+        expect(Url.findOne).toHaveBeenCalledTimes(1);
+        expect(bufferVisit).toHaveBeenCalledTimes(2);
+        expect(releaseLock).toHaveBeenCalledTimes(1);
     });
 
     it("returns the Mongo longURL even when buffering the visit throws", async () => {

@@ -64,4 +64,11 @@ describe("isValidCode", () => {
         expect(isValidCode(undefined)).toBe(false);
         expect(isValidCode(123456)).toBe(false);
     });
+
+    it("rejects unusually long input", () => {
+        expect(isValidCode("a".repeat(100_000))).toBe(false);
+        expect(isValidCode(`${"aB3xK9z"}${"a".repeat(100_000)}`)).toBe(false);
+        expect(isValidCode("!".repeat(100_000))).toBe(false);
+        expect(isValidCode(`${"a".repeat(100_000)}!`)).toBe(false);
+    });
 });

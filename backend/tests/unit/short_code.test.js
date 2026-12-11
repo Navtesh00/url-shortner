@@ -43,6 +43,12 @@ describe("encodeSeq", () => {
         }
     });
 
+    it("round-trips the first 500 sequence numbers", () => {
+        for (let seq = 1; seq <= 500; seq++) {
+            expect(decodeCode(encodeSeq(seq))).toBe(seq);
+        }
+    });
+
     it("rejects sequence numbers outside the code space", () => {
         expect(() => encodeSeq(0)).toThrow();
         expect(() => encodeSeq(-1)).toThrow();
