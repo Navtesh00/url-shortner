@@ -165,7 +165,10 @@ url-shortener-api/
 │   │   ├── routes/        # API & redirect routes
 │   │   ├── services/      # URL creation, lookup, cache, visit logic
 │   │   └── utils/         # Validators & application errors
-│   └── tests/             # Jest unit tests
+│   ├── tests/             # Jest unit tests
+│   ├── load-test.js       # k6 warm-cache (cache-hit) benchmark
+│   ├── load-test-cold.js  # k6 cold-cache (distinct-key miss) benchmark
+│   └── seed-cold-codes.js # Seeds distinct codes for the cold benchmark
 ├── worker/
 │   ├── worker.js          # Visit-counting worker entry point
 │   ├── src/               # Flush worker, scheduler, Mongo/Redis config
@@ -194,6 +197,8 @@ url-shortener-api/
 | `npm start` | Production API |
 | `npm run dev` | API with auto-restart |
 | `npm test` | Jest unit tests |
+| `node seed-cold-codes.js --count 10000` | Seed distinct codes for the cold-cache benchmark |
+| `k6 run -e BASE_URL=http://localhost:3001 load-test-cold.js` | Cold-cache (distinct-key miss) k6 benchmark |
 
 ### Worker
 
@@ -215,6 +220,8 @@ Backend unit tests live in `backend/tests/unit/`. Run `npm test` from `backend/`
 
 ### Performance
 
+#### Warm-cache redirects (cache-hit path)
+
 Redirect load test (`backend/load-test.js`, k6, 50 VUs, 4-minute ramp — `FULL=1 k6 run load-test.js`) against a **local** backend and local Redis, resolving one warm 7-character code. The default ramp is a shorter smoke run.
 
 | Metric | Result |
@@ -225,9 +232,34 @@ Redirect load test (`backend/load-test.js`, k6, 50 VUs, 4-minute ramp — `FULL=
 | Failed requests | 0% |
 | 302 check pass rate | 100% |
 
-Measured on an idle 8 GB laptop. Benchmarks are host-sensitive: a later re-run on the same machine under heavy CPU/memory load dropped to 49,945 requests / 208 req/s / p95 261 ms, still with 0% failures. A fresh 80-second run on the committed 7-character code reproduced 714.6 req/s at p95 56.55 ms (57,172 requests, 0% failed, 100% of 302 checks), confirming the counter/single-flight work is performance-neutral on the cache-hit path. Treat the numbers as relative, not as a production capacity claim.
+Measured on an idle 8 GB laptop. Benchmarks are host-sensitive: a later re-run on the same machine under heavy CPU/memory load dropped to 49,945 requests / 208 req/s / p95 261 ms, still with 0% failures. A fresh 80-second run on the committed 7-character code reproduced 713.5 req/s at p95 55.14 ms (57,079 requests, 0% failed, 100% of 302 checks), confirming the counter/single-flight work is performance-neutral on the cache-hit path. Treat the numbers as relative, not as a production capacity claim.
 
-Because the test resolves one **warm** code, every request is served from Redis and the database is never read — the hit path returns before `Url.findOne`. That is the cache-aside property, not the new lock; the cold path (counter allocation on create, single-flight fill on a miss) is covered by unit tests, not this benchmark. On the live Singapore deployment, warm redirects measured 193–222 ms and `/health` 146–259 ms from India through Cloudflare; the first request after idle cold-starts in ~20–23 s on Render's free tier.
+Because the test resolves one **warm** code, every request is served from Redis and the database is never read — the hit path returns before `Url.findOne`. That is the cache-aside property, not the new lock. On the live Singapore deployment, warm redirects measured 193–222 ms and `/health` 146–259 ms from India through Cloudflare; the first request after idle cold-starts in ~20–23 s on Render's free tier.
+
+#### Cold-cache redirects (cache-miss path)
+
+The warm run never touches MongoDB, so it says nothing about the other half of the system. The cold benchmark measures exactly that: every request is a **distinct** code, so Redis misses, the request takes the per-key lock, reads MongoDB once and fills the cache. Seed N codes, flush Redis, then hit each code exactly once:
+
+```bash
+cd backend
+node seed-cold-codes.js --count 10000     # Z000000 .. Z0002bH, longURL = https://example.com/cold-bench
+docker compose exec redis redis-cli FLUSHDB  # clear the local Redis keyspace (dev only)
+k6 run -e BASE_URL=http://localhost:3001 -e ITERATIONS=10000 -e VUS=50 load-test-cold.js
+node seed-cold-codes.js --cleanup         # optional: remove the seeded rows
+```
+
+`load-test-cold.js` uses the `shared-iterations` executor and maps `exec.scenario.iterationInTest` to a unique code, so no code can be requested twice. Confirmed after the run: `redis-cli --scan --pattern 'urlShortener:dev:url:*'` returned exactly **10,000** keys and the not-found pattern returned **0** — every request was a real miss, not a repeated hit. `--start` / `START_INDEX` shifts the code range, and seeded rows share one `longURL` so `--cleanup` only removes benchmark data.
+
+| Metric | Result |
+|--------|--------|
+| Requests | 10,000 (10,000 distinct cold codes) |
+| Throughput | 79.8 req/s |
+| Median latency | 607.93 ms |
+| p95 latency | 845.29 ms |
+| Failed requests | 0% |
+| 302 check pass rate | 100% |
+
+Same host and same 50 VUs: the cold path is roughly **9× slower** than the warm path, and that gap is the point — the cache is what makes 728 req/s possible. Two caveats keep this honest. First, the API reads **MongoDB Atlas over the WAN** while Redis is on the same host, with a 10-connection pool, so the number is dominated by network and database round trips rather than CPU. Second, 10,000 *different* keys get no single-flight benefit: the lock is per code, so this is the worst case (N cold keys = N reads), not a demonstration of stampede collapse. Local measurements, not production capacity.
 
 ---
 
@@ -247,7 +279,9 @@ These are the trade-offs behind the code, phrased the way I'd defend them in a r
 
 - **What was the redirect bug?** Redirects answered `200` instead of `302`, so browsers rendered the body instead of navigating and the short link looked broken. The fix is `res.redirect(302, longURL)`, and the regression test asserts `res.redirect` is called with `302` (and not called on 400/404).
 
-- **What does the k6 benchmark prove?** It hits one **warm** code with redirects disabled (`maxRedirects: 0`) so it can observe the 302 directly. It measures hit-path throughput, p95 latency, failure rate and 302 pass rate on one host. It does **not** measure the cold path, Mongo latency, the lock, the worker flush, or database query counts.
+- **What do the k6 benchmarks prove?** Two scripts bracket the system. `load-test.js` hits one **warm** code with redirects disabled (`maxRedirects: 0`) so it observes the 302 directly: 728 req/s at p95 54.89 ms locally. `load-test-cold.js` hits **10,000 distinct codes once each** (`shared-iterations` + `iterationInTest`), so every request misses, takes the per-key lock, reads Mongo and fills: 79.8 req/s at p95 845.29 ms on the same host, 0% failed. Together they measure the hit and miss paths, not production capacity — neither covers the worker flush, database query counts, or graceful shutdown.
+
+- **Why is the cold number ~9× slower?** Because it is the worst case by design: 10,000 different keys get no single-flight coalescing (the lock is per code), and the Mongo read crosses the WAN to Atlas while Redis is local, through a 10-connection pool. That is the cost the cache is hiding. The honest claim is "warm hits avoid Mongo; cold misses pay for it" — the benchmark quantifies the gap instead of arguing about it.
 
 - **How much does the database do for 1,000 redirects?** For the same **warm** code: **0 Mongo reads** (the hit path returns before `Url.findOne`) and **0 per-request writes** (buffered in Redis, one `bulkWrite` per flush window). For a **cold** burst on that one code: one request fills and the rest poll, so it coalesces *toward* one read — design intent, not a hard guarantee (a slow fill or lock timeout falls through). For 1,000 **different** cold codes: 1,000 reads. The precise claim is "warm hits do zero DB reads; writes are batched; a single cold key coalesces toward one read" — not the ambiguous "1,000 requests, 1 query".
 
